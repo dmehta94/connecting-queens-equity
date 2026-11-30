@@ -10,14 +10,14 @@ One-time script. Steps:
    TIGER/Line 2022 tract polygons (WGS84).
 3. Build the tract-to-NTA junction from the DCP equivalency file with
    src/tract_nta.py.
-4. Load both tables with WRITE_TRUNCATE, only when --target is given.
-   Without --target, write both tables' attributes (no geometry) to
-   data/derived/ as CSVs instead.
+4. Load one table with WRITE_TRUNCATE, only when --target and --table are
+   given, so each load is run and verified on its own. Without --target,
+   write both tables' attributes (no geometry) to data/derived/ as CSVs instead.
 
 Usage:
-    python scripts/transit_dependency.py                    # local only, no BigQuery writes
-    python scripts/transit_dependency.py --target dryrun    # *_dryrun scratch tables
-    python scripts/transit_dependency.py --target prod      # real tables
+    python scripts/transit_dependency.py                                          # local only, no BigQuery writes
+    python scripts/transit_dependency.py --target dryrun --table census_tracts    # census_tracts_dryrun scratch table
+    python scripts/transit_dependency.py --target prod --table tract_nta          # real tract_nta table
 """
 
 import argparse
@@ -144,7 +144,10 @@ def load(df: pd.DataFrame, table: str, suffix: str) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--target", choices=["dryrun", "prod"], help="Load to BigQuery; omit for a local-only run")
+    parser.add_argument("--table", choices=["census_tracts", "tract_nta"], help="Table to load; required with --target")
     args = parser.parse_args()
+    if args.target and not args.table:
+        parser.error("--target needs --table, so each table is loaded and verified on its own")
 
     census_tracts = build_census_tracts(pull_acs())
     tract_nta = tract_nta_from_equivalency(pd.read_csv(EQUIVALENCY, dtype=str), QUEENS_COUNTY_FIPS)
@@ -155,8 +158,8 @@ def main() -> None:
 
     if args.target:
         suffix = "_dryrun" if args.target == "dryrun" else ""
-        load(census_tracts, "census_tracts", suffix)
-        load(tract_nta, "tract_nta", suffix)
+        tables = {"census_tracts": census_tracts, "tract_nta": tract_nta}
+        load(tables[args.table], args.table, suffix)
     else:
         # Attributes only: the map build joins TIGER geometry itself.
         DERIVED.mkdir(parents=True, exist_ok=True)
