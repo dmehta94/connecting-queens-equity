@@ -153,10 +153,12 @@ def load(df: pd.DataFrame, table: str, suffix: str) -> None:
 def verify_load(client, table_id: str, df: pd.DataFrame) -> None:
     """
     Check a loaded table against its source: row count, and for a GEOGRAPHY
-    column, that every shape is valid and the total area matches the source.
+    column, that no shape is missing and the total area matches the source.
 
-    The area check catches inverted polygons (whole globe minus the tract),
-    which a row count alone would miss.
+    BigQuery rejects invalid geographies at load time, so stored values are
+    always valid; the check is for nulls instead. The area check catches
+    inverted polygons (whole globe minus the tract), which a row count alone
+    would miss.
 
     Args:
         client: bigquery.Client used for the load.
@@ -168,7 +170,7 @@ def verify_load(client, table_id: str, df: pd.DataFrame) -> None:
     """
 
     has_geometry = "geometry" in df
-    geo_sql = (", COUNTIF(NOT ST_ISVALID(geometry)) AS invalid, SUM(ST_AREA(geometry)) / 1e6 AS area_km2"
+    geo_sql = (", COUNTIF(geometry IS NULL) AS missing, SUM(ST_AREA(geometry)) / 1e6 AS area_km2"
                if has_geometry else "")
     row = list(client.query(f"SELECT COUNT(*) AS n{geo_sql} FROM `{table_id}`").result())[0]
 
@@ -177,12 +179,12 @@ def verify_load(client, table_id: str, df: pd.DataFrame) -> None:
         problems.append(f"{row.n} rows in BigQuery, {len(df)} in source")
     if has_geometry:
         source_km2 = gpd.GeoSeries(df["geometry"]).to_crs(WORKING_CRS).area.sum() / 1e6
-        if row.invalid:
-            problems.append(f"{row.invalid} invalid geographies")
+        if row.missing:
+            problems.append(f"{row.missing} missing geographies")
         if abs(row.area_km2 - source_km2) > AREA_TOLERANCE * source_km2:
             problems.append(f"area {row.area_km2:,.1f} km2 in BigQuery, {source_km2:,.1f} km2 in source")
         print(f"Area: {row.area_km2:,.1f} km2 in BigQuery, {source_km2:,.1f} km2 in source "
-              f"({WORKING_CRS}); invalid geographies: {row.invalid}")
+              f"({WORKING_CRS}); missing geographies: {row.missing}")
 
     if problems:
         raise RuntimeError(f"Check failed for {table_id}: " + "; ".join(problems))
