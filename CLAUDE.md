@@ -1,7 +1,7 @@
 # Connecting Queens: Equity in Transit & Access (v2)
 
 ## What this project is
-A transit equity analysis of the Queens bus network, rooted in Dev's experience growing up in Bellerose, Eastern Queens. v2 is a GCP-native rebuild of his GA capstone (v1 repo: dmehta94/project-capstone-transit-inequity-eastern-queens). The near-term goal is an NYC Open Data Week 2027 workshop proposal ("The Connecting Queens Digital Scavenger Hunt: A Single Borough, a Single Fare," a one-hour hands-on hybrid workshop), due Dec 6, 2026 (Dev's target: submit Sat Nov 21, 2026).
+A transit equity analysis of the Queens bus network, rooted in Dev's experience growing up in Bellerose, Eastern Queens. v2 is a GCP-native rebuild of his GA capstone (v1 repo: dmehta94/project-capstone-transit-inequity-eastern-queens). The near-term goal is an NYC Open Data Week 2027 workshop proposal ("The Connecting Queens Digital Scavenger Hunt: A Single Borough, a Single Fare," a one-hour hands-on hybrid workshop), submitted Mon Nov 23, 2026.
 
 Research question: Which bus stops have the worst combined physical access to essential services and the lowest service quality, and are those stops disproportionately located in transit-dependent communities?
 
@@ -10,7 +10,7 @@ Dev and Claude split the work. Claude Code builds only the agentic tasks below. 
 
 Agentic (Claude writes, Dev reviews and approves):
 - Health check: run `scripts/health_check.sql`, review `collection_log`, report row volume and costs
-- Add Bus Time `Occupancy` to the parser and schema, then redeploy collection
+- Add Bus Time `Occupancy` to the parser and schema, then redeploy collection (done Nov 23, 2026)
 - GTFS downloads: current MTA bus feeds and the subway feed
 - Service snapshots: which stops have scheduled service at weekday midday and on Sunday
 - Static workshop map (one screen; see "Workshop map" below)
@@ -62,15 +62,21 @@ Known gotcha: this Windows repo uses CRLF line endings. Preserve each file's exi
 ## Infrastructure
 - GCP project `connecting-queens-equity`; BigQuery dataset `connecting_queens_equity`.
 - Collection: `src/collection.py`, containerized as a Cloud Run Job, triggered by Cloud Scheduler every 15 minutes (`*/15 * * * *`), running since April 2026. Functions: `fetch_vehicle_positions()`, `parse_vehicle_positions()`, `insert_vehicle_positions()`, `log_collection_sweep()`. Image built with `gcloud builds submit` and pushed to Artifact Registry.
+- `collection-job` is pinned to an image digest, so building or pushing `:latest` no longer changes what runs. Every deploy needs an explicit `gcloud run jobs update collection-job --region=us-east1 --image=...@sha256:...`.
 - Credentials: Application Default Credentials locally. Service account `connecting-queens-equity-sa` is attached to Cloud Run (bigquery.dataEditor, bigquery.jobUser, run.invoker). Key creation is blocked by `constraints/iam.disableServiceAccountKeyCreation`.
 - `.env` (gitignored): `MTA_API_KEY`, `CENSUS_API_KEY`. Never print or commit their values.
 - Layout: `src/` (built: `collection.py`, `proximity.py`, `tract_nta.py`, `transit_dependency.py`; planned: clustering, equity, visualization), `map/` (static workshop map, published with GitHub Pages; data built by `scripts/build_map_data.py`), `app/` (Streamlit scaffold, six stubbed tabs; predates the re-scope), `scripts/` (one-time scripts), `schemas/` (BigQuery schema JSON), `data/raw/` (static sources; gitignored).
 
+## BigQuery loads
+- Orient polygons counter-clockwise before loading (`scripts/transit_dependency.py` uses `shapely.orient_polygons`). TIGER tracts are clockwise, and a row count check alone won't catch inverted polygons.
+- BigQuery has no `ST_ISVALID`. It rejects invalid geographies at load time, so post-load checks count null geographies and total area instead.
+- Scripts that touch BigQuery need the project venv (`venv\Scripts\python`); system Python lacks `google-cloud-bigquery`.
+
 ## Data
 - 122 Queens routes (MTA's headline 124 double-counts two variants). 8 shuttles excluded: Q92, Q93, Q96, Q97, Q107, Q108, Q109, Q121.
 - SIRI LineRef formats: `MTA NYCT_Q44%2B` (NYCT), `MTABC_Q06` (MTABC; leading zeros preserved).
-- BigQuery tables: `routes` (122), `stops` (3,250; 2,973 in Queens), `stop_routes` (5,332), `vehicle_positions` (partitioned on `collected_at`, clustered on `route_id`; includes `direction_ref`, `next_stop_ref`, `bearing`), `tract_nta` (junction; for 2020 geographies each tract maps to exactly one NTA, since DCP built the 2020 NTAs from whole tracts), `proximity_scores`, `census_tracts`, `collection_log`.
-- Bus Time's optional `Occupancy` field (full / seatsAvailable / standingAvailable) is currently dropped by the parser. Rows before the fix will have it null.
+- BigQuery tables: `routes` (122), `stops` (3,250; 2,973 in Queens), `stop_routes` (5,332), `vehicle_positions` (partitioned on `collected_at`, clustered on `route_id`; includes `direction_ref`, `next_stop_ref`, `bearing`), `tract_nta` (junction; for 2020 geographies each tract maps to exactly one NTA, since DCP built the 2020 NTAs from whole tracts), `proximity_scores`, `census_tracts`, `collection_log`, `monitoring_log` (0 rows as of Nov 30, 2026; its purpose is an open question).
+- Bus Time's optional `Occupancy` field (full / seatsAvailable / standingAvailable) is parsed into the nullable `vehicle_positions.occupancy` column (parser: commit 4386ec5; schema: commit 064736c). Collection includes it from the 21:45 UTC sweep on Nov 23, 2026; rows before that sweep have it null.
 - Static sources in `data/raw/`, named `{source}_{descriptor}_{asof_YYYY}.{ext}`, never modified after pull. Read directly at analysis time; only derived outputs go to BigQuery.
 - Library data is from Sept 2018 (NYC Open Data `kh3d-xhq7`).
 - Saved GTFS in `data/raw/`: the April 2026 folders (`gtfs_q/`, `gtfs_busco/`; untouched), the current Queens and MTA Bus Co bus feeds (valid Oct 12, 2026 to Jan 2, 2027), and the regular subway feed (valid Nov 1, 2026 to May 15, 2027). Always match observations against the schedule in effect at that time.
