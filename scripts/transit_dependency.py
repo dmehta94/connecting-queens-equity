@@ -29,6 +29,7 @@ from pathlib import Path
 import geopandas as gpd
 import pandas as pd
 import requests
+import shapely
 from dotenv import load_dotenv
 
 ROOT = Path(__file__).parent.parent
@@ -121,7 +122,8 @@ def load(df: pd.DataFrame, table: str, suffix: str) -> None:
     Replace a BigQuery table's contents with df, using the schema in schemas/.
 
     Args:
-        df: Rows to load; a GEOGRAPHY column is sent as WKT text.
+        df: Rows to load; a GEOGRAPHY column is sent as WKT text with
+            counter-clockwise shells.
         table: Table name, such as "census_tracts".
         suffix: "" for the real table, "_dryrun" for a scratch copy.
     """
@@ -134,7 +136,11 @@ def load(df: pd.DataFrame, table: str, suffix: str) -> None:
 
     out = pd.DataFrame(df)
     if "geometry" in out:
-        out["geometry"] = gpd.GeoSeries(df["geometry"]).to_wkt()
+        # TIGER shells are clockwise, and BigQuery load jobs read ring direction:
+        # a clockwise shell loads as the whole globe minus the tract. Make shells
+        # counter-clockwise (holes clockwise) before sending WKT.
+        oriented = shapely.orient_polygons(gpd.GeoSeries(df["geometry"]).to_numpy(), exterior_cw=False)
+        out["geometry"] = gpd.GeoSeries(oriented).to_wkt().to_numpy()
 
     job_config = bigquery.LoadJobConfig(schema=schema, write_disposition="WRITE_TRUNCATE")
     client.load_table_from_dataframe(out, table_id, job_config=job_config).result()
