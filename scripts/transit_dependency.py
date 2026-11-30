@@ -52,6 +52,8 @@ TRACT_NTA_CSV = DERIVED / f"tract_nta_queens_{ACS_YEAR}.csv"
 PROJECT = "connecting-queens-equity"
 DATASET = "connecting_queens_equity"
 ACS_URL = f"https://api.census.gov/data/{ACS_YEAR}/acs/acs5"
+WORKING_CRS = "EPSG:6538"  # planar CRS for the source-area check
+AREA_TOLERANCE = 0.01  # BigQuery's spherical area vs. planar EPSG:6538 area differ by ~0.1%
 
 
 def pull_acs() -> pd.DataFrame:
@@ -145,6 +147,46 @@ def load(df: pd.DataFrame, table: str, suffix: str) -> None:
     job_config = bigquery.LoadJobConfig(schema=schema, write_disposition="WRITE_TRUNCATE")
     client.load_table_from_dataframe(out, table_id, job_config=job_config).result()
     print(f"Loaded {client.get_table(table_id).num_rows} rows into {table_id}")
+    verify_load(client, table_id, df)
+
+
+def verify_load(client, table_id: str, df: pd.DataFrame) -> None:
+    """
+    Check a loaded table against its source: row count, and for a GEOGRAPHY
+    column, that every shape is valid and the total area matches the source.
+
+    The area check catches inverted polygons (whole globe minus the tract),
+    which a row count alone would miss.
+
+    Args:
+        client: bigquery.Client used for the load.
+        table_id: Fully qualified table that was just loaded.
+        df: The source rows that were loaded.
+
+    Raises:
+        RuntimeError: When any check fails.
+    """
+
+    has_geometry = "geometry" in df
+    geo_sql = (", COUNTIF(NOT ST_ISVALID(geometry)) AS invalid, SUM(ST_AREA(geometry)) / 1e6 AS area_km2"
+               if has_geometry else "")
+    row = list(client.query(f"SELECT COUNT(*) AS n{geo_sql} FROM `{table_id}`").result())[0]
+
+    problems = []
+    if row.n != len(df):
+        problems.append(f"{row.n} rows in BigQuery, {len(df)} in source")
+    if has_geometry:
+        source_km2 = gpd.GeoSeries(df["geometry"]).to_crs(WORKING_CRS).area.sum() / 1e6
+        if row.invalid:
+            problems.append(f"{row.invalid} invalid geographies")
+        if abs(row.area_km2 - source_km2) > AREA_TOLERANCE * source_km2:
+            problems.append(f"area {row.area_km2:,.1f} km2 in BigQuery, {source_km2:,.1f} km2 in source")
+        print(f"Area: {row.area_km2:,.1f} km2 in BigQuery, {source_km2:,.1f} km2 in source "
+              f"({WORKING_CRS}); invalid geographies: {row.invalid}")
+
+    if problems:
+        raise RuntimeError(f"Check failed for {table_id}: " + "; ".join(problems))
+    print(f"Check passed: {row.n} rows in BigQuery = {len(df)} in source")
 
 
 def main() -> None:
