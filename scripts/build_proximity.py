@@ -6,11 +6,12 @@ import pandas as pd
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
-from proximity import (
-    load_queens_stops, load_candidate_snap_retailers, assign_food_shares,
-    load_pedestrian_graph, giant_component_nodes, snap_to_giant, walk_distances,
-    score_food, NETWORK_FLAG_M
- ) # noqa: E402
+from proximity import ( # noqa: E402
+    load_queens_stops, load_candidate_snap_retailers, load_pedestrian_graph,
+    giant_component_nodes, snap_to_giant, walk_distances, score_food,
+    NETWORK_FLAG_M
+ )
+from service_layers import assign_food_shares # noqa: E402
 
 FOOD_PROXIMITY_OUT = ROOT / "data" / "derived" / "proximity_food_2026.csv"
 FOOD_PROXIMITY_COLUMNS = ["stop_id", "food_score", "food_score_uncapped", "food_store_count", "context_store_count", "snap_m", "network_flag"]
