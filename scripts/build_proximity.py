@@ -7,11 +7,11 @@ ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
 from proximity import ( # noqa: E402
-    load_queens_stops, load_candidate_snap_retailers, load_pedestrian_graph,
-    giant_component_nodes, snap_to_giant, walk_distances, score_food,
-    NETWORK_FLAG_M
+    load_queens_stops, load_pedestrian_graph, giant_component_nodes, snap_to_giant, walk_distances, score_food, NETWORK_FLAG_M
  )
-from service_layers.food import assign_food_shares # noqa: E402
+from service_layers.food import ( # noqa: E402
+    assign_food_shares, load_candidate_snap_retailers
+ )
 
 FOOD_PROXIMITY_OUT = ROOT / "data" / "derived" / "proximity_food_2026.csv"
 FOOD_PROXIMITY_COLUMNS = ["stop_id", "food_score", "food_score_uncapped", "food_store_count", "context_store_count", "snap_m", "network_flag"]

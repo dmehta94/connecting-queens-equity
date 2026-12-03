@@ -1,11 +1,10 @@
-from pathlib import Path
-
 import geopandas as gpd
 import numpy as np
 import pandas as pd
 
-from proximity import ROOT # noqa: E402
+from proximity import filter_to_stop_zone, ROOT
 
+SNAP_RETAILERS = ROOT / "data" / "raw" / "usda_snap_retailers_2026.geojson"
 FOOD_GROUP_TAGS = ROOT / "data" / "reference" / "usda_snap_food_group_tags_2026.csv"
 
 # Food layer
@@ -27,6 +26,24 @@ TAG_SHARES = {
     "sweets": 0,
     "unknown": 0,
 } # Share of a Harvard Healthy Eating Plate: vegetables and fruit 1/2, whole grains 1/4, healthy protein 1/4
+
+def load_candidate_snap_retailers(stops: gpd.GeoDataFrame, radius_m: float = 366) -> gpd.GeoDataFrame:
+    """
+    Read all NY SNAP retailers and keep those within radius_m (straight line) of
+    any bus stop, using filter_to_stop_zone().
+
+    Args:
+        stops (gpd.GeoDataFrame): Deduplicated bus stops.
+        radius_m (float): Radius of the buffer in meters (default: 366).
+
+    Returns:
+        gpd.GeoDataFrame: Candidate SNAP retailers within the union of the bus stop buffers, in EPSG:6538.
+    """
+
+    snap_gdf = gpd.read_file(SNAP_RETAILERS)
+    candidate_snap_gdf = filter_to_stop_zone(snap_gdf, stops, radius_m=radius_m)
+
+    return candidate_snap_gdf
 
 def assign_food_shares(candidates: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
     """
