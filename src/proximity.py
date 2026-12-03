@@ -323,9 +323,6 @@ def score_food(reachable: dict, snapped_stops: gpd.GeoDataFrame, snapped_stores:
 
     for stop_id, snap_m in zip(snapped_stops["stop_id"], snapped_stops["snap_m"]):
         budget = radius_m - snap_m
-        total = 0
-        food_count = 0
-        context_count = 0
         for node, dist in reachable[stop_id].items():
             for store_snap, layer, share in groups.get(node, []):
                 if dist + store_snap > budget:

@@ -91,3 +91,44 @@ def assign_food_shares(candidates: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
          np.nan)
     candidates_with_shares = candidates_with_shares.drop(columns="proposed_tag")
     return candidates_with_shares
+
+def score_food(destinations: pd.DataFrame, stop_ids: pd.Series) -> pd.DataFrame:
+    """
+    Score food access for each stop based on the reachable destinations.
+
+    Count the number of scored retailers with a share above 0 and the context
+    retailers, sum the scored retailers' shares, cap the summed score at 1.0,
+    and fill missing stops with 0s.
+
+    Args:
+        destinations (pd.DataFrame): The columns from assign_food_shares() plus stop_id and walk_m for each reachable destination.
+        stop_ids (pd.Series): The stop_id values for all stops, so that stops with no reachable destinations are included in the output.
+
+    Returns:
+        pd.DataFrame: One row per stop, with stop_id, food_score_uncapped
+            (summed plate shares of scored stores), food_score (the same,
+            capped at 1), food_store_count (scored stores with a share above
+            0), and context_store_count.
+    """
+
+    scored = destinations[destinations["layer"] == "scored"]
+    context = destinations[destinations["layer"] == "context"]
+
+    scored_counts = scored.groupby("stop_id").agg(
+        food_store_count=("share", lambda x: (x > 0).sum()),
+        food_score_uncapped=("share", "sum")
+    ).reset_index()
+
+    context_counts = context.groupby("stop_id").agg(
+        context_store_count=("share", "size")
+    ).reset_index()
+
+    scores = stop_ids.to_frame(name="stop_id").merge(
+        scored_counts, on="stop_id", how="left"
+    ).merge(
+        context_counts, on="stop_id", how="left"
+    ).fillna(0).astype({"food_store_count": int, "context_store_count": int})
+
+    scores["food_score"] = scores["food_score_uncapped"].clip(upper=1.0)
+
+    return scores
