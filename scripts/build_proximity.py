@@ -11,7 +11,7 @@ from proximity import ( # noqa: E402
     giant_component_nodes, snap_to_giant, walk_distances, score_food,
     NETWORK_FLAG_M
  )
-from service_layers import assign_food_shares # noqa: E402
+from service_layers.food import assign_food_shares # noqa: E402
 
 FOOD_PROXIMITY_OUT = ROOT / "data" / "derived" / "proximity_food_2026.csv"
 FOOD_PROXIMITY_COLUMNS = ["stop_id", "food_score", "food_score_uncapped", "food_store_count", "context_store_count", "snap_m", "network_flag"]

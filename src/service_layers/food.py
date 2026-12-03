@@ -4,7 +4,7 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 
-ROOT = Path(__file__).parent.parent
+from proximity import ROOT # noqa: E402
 
 FOOD_GROUP_TAGS = ROOT / "data" / "reference" / "usda_snap_food_group_tags_2026.csv"
 
