@@ -64,6 +64,50 @@ def flag_open_window(operating_hours: pd.DataFrame, start_time: str = MIDDAY_STA
     )
     return hours
 
+def flag_open_snapshot(operating_hours: pd.DataFrame, identifier: str, snapshots: dict = SNAPSHOT_DAYS) -> pd.DataFrame:
+    """
+    Aggregate open_window data to reflect whether each place is open for
+    at least one day in each snapshot.
+
+    Creates a single row for each place, with a column for each snapshot, named
+    open_<snapshot> (by default open_weekday and open_weekend), stating the
+    aggregate of whether the place is open on at least one day of each snapshot.
+
+    Args:
+        operating_hours (pd.DataFrame): A table of operating hours with the
+            column named by identifier, and the columns `day`, `status`,
+            `open_time`, `close_time`, and `open_window` (the output of
+            flag_open_window()).
+        identifier (str): The name of the column that identifies each place
+            (e.g. "branch" for libraries).
+        snapshots (dict): A dictionary of snapshots, with the snapshot name as
+            the key and a tuple of days in that snapshot as the value. Default
+            is SNAPSHOT_DAYS. A place with no rows for any of a snapshot's days
+            is assigned False for that snapshot.
+
+    Returns:
+        pd.DataFrame: An aggregated pivot table of operating_hours with one row
+            per place and a column for each snapshot, named open_<snapshot>,
+            stating whether the place is open on at least one day of that
+            snapshot, with the identifier column first.
+    """
+
+    hours = operating_hours.copy()
+    hours["open_window"] = hours["open_window"].fillna(False)
+    pivot = hours.pivot_table(
+        index=identifier, columns="day", values="open_window", aggfunc="any"
+    ).reset_index()
+
+    for day in snapshots.values():
+        for d in day:
+            if d not in pivot.columns:
+                pivot[d] = False
+                
+    for snapshot, days in snapshots.items():
+        pivot[f"open_{snapshot}"] = pivot[list(days)].any(axis=1)
+
+    return pivot[[identifier, *[f"open_{s}" for s in snapshots.keys()]]]
+
 def _read(zf: zipfile.ZipFile, name: str, **kwargs) -> pd.DataFrame:
     """
     Read one GTFS text file from an open zip as strings.
