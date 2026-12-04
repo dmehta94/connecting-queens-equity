@@ -16,7 +16,6 @@ FEEDS = {
     "busco": ROOT / "data" / "raw" / "mta_gtfs_busco_2026.zip",
 }
 BOROUGH_BOUNDARIES = ROOT / "data" / "raw" / "nyc_borough_boundaries_2024.geojson"
-SNAP_RETAILERS = ROOT / "data" / "raw" / "usda_snap_retailers_2026.geojson"
 NETWORK_ZIP = ROOT / "data" / "raw" / "nycwalks_pedestrian_network_2026.zip"
 NETWORK_LAYER = "NYC_pednetwork_estimates_counts_2018-2019.geojson"
 
@@ -24,6 +23,46 @@ NETWORK_LAYER = "NYC_pednetwork_estimates_counts_2018-2019.geojson"
 MAX_STOP_GAP_M = 37 # feeds' gap for one stop above which the midpoint could be >5% of the 366 m radius off.
 WALK_RADIUS_M = 366
 NETWORK_FLAG_M = 50
+
+# Snapshot parameters
+# Window matches the one in scripts/service_snapshots.py
+# Any layer's hours table must spell days as below
+MIDDAY_START = "10:00"
+MIDDAY_END = "14:00"
+SNAPSHOT_DAYS = {
+    "weekday": ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday"),
+    "weekend": ("Saturday", "Sunday")
+}
+
+def flag_open_window(operating_hours: pd.DataFrame, start_time: str = MIDDAY_START, end_time: str = MIDDAY_END) -> pd.DataFrame:
+    """
+    Flag whether a place is open during the given time window.
+
+    Add a true/false column `open_window` to the operating_hours table, which
+    is True if the place is open during the time window. Operating hours
+    touching the window are not considered open in the window (e.g.
+    open_time="14:00" is not open during the window 10:00-14:00). A place that
+    is closed or has unlisted operating hours registers as False.
+
+    Args:
+        operating_hours (pd.DataFrame): A table of operating hours with columns
+            `day`, `status`, `open_time`, and `close_time`.
+        start_time (str): The start of the time window, in HH:MM format.
+        end_time (str): The end of the time window, in HH:MM format.
+
+    Returns:
+        pd.DataFrame: A copy of operating_hours with a new boolean column
+            `open_window` that is True if the place is open during the time
+            window.
+    """
+    
+    hours = operating_hours.copy()
+    hours["open_window"] = (
+        (hours["status"] == "open") &
+        (hours["open_time"] < end_time) &
+        (hours["close_time"] > start_time)
+    )
+    return hours
 
 def _read(zf: zipfile.ZipFile, name: str, **kwargs) -> pd.DataFrame:
     """
@@ -120,24 +159,6 @@ def filter_to_stop_zone(places: gpd.GeoDataFrame, stops: gpd.GeoDataFrame, radiu
     filtered_places = places[places.within(inclusion_zone)].copy()
 
     return filtered_places
-
-def load_candidate_snap_retailers(stops: gpd.GeoDataFrame, radius_m: float = 366) -> gpd.GeoDataFrame:
-    """
-    Read all NY SNAP retailers and keep those within radius_m (straight line) of
-    any bus stop, using filter_to_stop_zone().
-
-    Args:
-        stops (gpd.GeoDataFrame): Deduplicated bus stops.
-        radius_m (float): Radius of the buffer in meters (default: 366).
-
-    Returns:
-        gpd.GeoDataFrame: Candidate SNAP retailers within the union of the bus stop buffers, in EPSG:6538.
-    """
-
-    snap_gdf = gpd.read_file(SNAP_RETAILERS)
-    candidate_snap_gdf = filter_to_stop_zone(snap_gdf, stops, radius_m=radius_m)
-
-    return candidate_snap_gdf
 
 def load_pedestrian_graph() -> tuple[nx.Graph, gpd.GeoDataFrame]:
     """
@@ -291,47 +312,37 @@ def _points_by_node(points: gpd.GeoDataFrame, columns: list[str]) -> dict:
         points_by_node[node].append(tuple(values))
     return points_by_node
 
-def score_food(reachable: dict, snapped_stops: gpd.GeoDataFrame, snapped_stores: gpd.GeoDataFrame, radius_m: float = WALK_RADIUS_M) -> pd.DataFrame:
+def reachable_destinations(
+        reachable: dict, snapped_stops: gpd.GeoDataFrame,
+        snapped_destinations: gpd.GeoDataFrame, destination_columns: list[str],
+        radius_m: float = WALK_RADIUS_M
+) -> pd.DataFrame:
     """
-    Find all food stores within a walk of radius_m of each stop and
-    turn them into four scores: food_score_uncapped, food_score,
-    food_store_count, and context_store_count.
-
-    Group stores by node, carrying snap_m, layer, and share, work out the budget
-    for each stop, determine which stores are radius_m-reachable, and tally
-    each score named above for each stop based on reachable food stores,
-    including context layer stores.
+    Determine which destinations are reachable from each stop within the given
+    radius in meters, and return a DataFrame of one row per stop-destination
+    pair.
 
     Args:
         reachable (dict): Output of walk_distances(), {stop_id: {node: meters}}.
         snapped_stops (gpd.GeoDataFrame): Stops from snap_to_giant(), with
             stop_id and snap_m columns.
-        snapped_stores (gpd.GeoDataFrame): Food stores from snap_to_giant()
-            run on assign_food_shares() output, with node, snap_m, layer, and
-            share columns.
-        radius_m (gpd.GeoDataFrame): Walking radius in meters, including
-            both snap legs. Default is WALK_RADIUS_M.
+        snapped_destinations (gpd.GeoDataFrame): Destinations from snap_to_giant(), with columns node and snap_m and every column in destination_columns.
+        destination_columns (list[str]): The columns to carry for each destination, in the order they should appear.
+        radius_m (float): Walking radius in meters, including both snap legs. Default is WALK_RADIUS_M.
 
     Returns:
-        pd.DataFrame: One row per stop, with stop_id, food_score_uncapped
-            (summed plate shares of scored stores), food_score (the same,
-            capped at 1), food_store_count (scored stores with a share above
-            0), and context_store_count.
+        pd.DataFrame: One row per stop-destination pair, with stop_id, walk_m: the walk distance from the stop to the destination, and the requested columns.
     """
-    groups = _points_by_node(snapped_stores, ["snap_m", "layer", "share"])
+    dest_groups = _points_by_node(snapped_destinations, ["snap_m", *destination_columns])
     rows = []
-
     for stop_id, snap_m in zip(snapped_stops["stop_id"], snapped_stops["snap_m"]):
         budget = radius_m - snap_m
         for node, dist in reachable[stop_id].items():
-            for store_snap, layer, share in groups.get(node, []):
-                if dist + store_snap > budget:
+            for dest_snap, *dest_values in dest_groups.get(node, []):
+                if dist + dest_snap > budget:
                     continue
-                if layer == "scored":
-                    total += share
-                    if share > 0:
-                        food_count += 1
-                elif layer == "context":
-                    context_count += 1
-        rows.append({"stop_id": stop_id, "food_score_uncapped": total, "food_score": min(total, 1), "food_store_count": food_count, "context_store_count": context_count})
-    return pd.DataFrame(rows)
+                rows.append({"stop_id": stop_id, "walk_m": dist + dest_snap + snap_m, **dict(zip(destination_columns, dest_values))})
+
+    return pd.DataFrame(
+        rows, columns=["stop_id", "walk_m", *destination_columns]
+    )
