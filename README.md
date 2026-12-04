@@ -110,7 +110,7 @@ Real-time vehicle position data is cloud operated:
 | NYC NTA boundaries (NYC Open Data `9nt8-h7nd`) | GeoJSON | 2020 | In use |
 | MTA BusTime Vehicle Monitoring (real-time) | API | Ongoing | In use |
 
-For full column-level schema documentation, see `schemas/`.
+**Data dictionary:** each of the nine BigQuery tables has a column-level data dictionary in [`schemas/`](schemas/), one JSON file per table, giving every column's name, type, mode, and a plain-language description.
 
 ### Methodology
 *Planned: how proximity, service quality, and transit dependency are measured and combined.*
