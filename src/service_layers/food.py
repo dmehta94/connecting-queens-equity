@@ -15,6 +15,10 @@ FULL_PLATE_TYPES = ("Supermarket", "Super Store", "Grocery Store")
 CONTEXT_TYPES = ("Convenience Store", "Restaurant Meals Program")
 TAGGED_TYPES = ("Specialty Store", "Other")
 CONTEXT_NAME_PATTERN = "|".join([PHARMACY_PATTERN, DOLLAR_STORE_PATTERN, CONVENIENCE_PATTERN])
+FOOD_COLUMNS = [
+    "food_score", "food_score_uncapped", "food_store_count",
+    "context_store_count"
+]
 
 TAG_SHARES = {
     "full_plate": 1,

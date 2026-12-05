@@ -1,6 +1,7 @@
 import sys
 from pathlib import Path
 
+import geopandas as gpd
 import pandas as pd
 
 ROOT = Path(__file__).parent.parent
@@ -10,47 +11,88 @@ from proximity import ( # noqa: E402
     load_queens_stops, load_pedestrian_graph, giant_component_nodes, snap_to_giant, walk_distances, reachable_destinations, NETWORK_FLAG_M
  )
 from service_layers.food import ( # noqa: E402
-    load_candidate_snap_retailers, assign_food_shares, score_food
+    load_candidate_snap_retailers, assign_food_shares, score_food, FOOD_COLUMNS
  )
 
 FOOD_PROXIMITY_OUT = ROOT / "data" / "derived" / "proximity_food_2026.csv"
-FOOD_PROXIMITY_COLUMNS = ["stop_id", "food_score", "food_score_uncapped", "food_store_count", "context_store_count", "snap_m", "network_flag"]
 
-def build_food_proximity(path: Path = FOOD_PROXIMITY_OUT) -> pd.DataFrame:
+def walk_distance_from_stops() -> tuple[gpd.GeoDataFrame, gpd.GeoDataFrame, gpd.GeoDataFrame, dict]:
     """
-    Run the whole food proximity pipeline from the raw files to the output CSV.
+    Compute walk distances from each stop along the pedestrian network.
 
-    Load the stops, load the candidate SNAP retailers, assign food shares to
-    each candidate, load the pedestrian network graph, identify the nodes of
-    the giant component, snap the stops and shared-out stores to those nodes,
-    determine the walk distances for snapped stops, find reachable stores, score
-    food access, merge the stops' snap_m onto the scores, add the network_flag,
-    order all seven columns, and write to the CSV at path with index=False, then
-    return the table.
+    Load the stops, load the pedestrian network graph, identify the nodes of
+    the giant component, snap the stops to those nodes, and determine the walk
+    distances for snapped stops.
 
-    Args:
-        path (Path): Where to write the CSV. Default is FOOD_PROXIMITY_OUT.
-    
     Returns:
-        pd.DataFrame: One row per stop, with stop_id, food_score,
-            food_score_uncapped, food_store_count, context_store_count,
-            snap_m, and network_flag, in that order.
+        tuple[gpd.GeoDataFrame, gpd.GeoDataFrame, gpd.GeoDataFrame, dict]: 
+            The stops, the giant component nodes, the snapped stops, and the walk distances along the network from each stop's node and excluding the snap legs.
     """
     stops = load_queens_stops()
-    candidates = load_candidate_snap_retailers(stops)
-    candidates = assign_food_shares(candidates)
     G, nodes = load_pedestrian_graph()
     giant_nodes = giant_component_nodes(G, nodes)
     snapped_stops = snap_to_giant(stops, giant_nodes)
-    snapped_stores = snap_to_giant(candidates, giant_nodes)
     reachable = walk_distances(G, snapped_stops)
-    destinations = reachable_destinations(reachable, snapped_stops, snapped_stores, ["layer", "share"])
-    scores = score_food(destinations, snapped_stops["stop_id"])
+    return (stops, giant_nodes, snapped_stops, reachable)
+
+def write_proximity_output(scores: pd.DataFrame, snapped_stops: gpd.GeoDataFrame, layer_columns: list[str], path: Path) -> pd.DataFrame:
+    """
+    Write the scored and ordered proximity layer to a CSV file with the snap_m
+    and network_flag columns added.
+    
+    Merge each stop's snap_m to a scored proximity layer, add a network_flag
+    column based on the snap_m, order the columns according to layer_columns,
+    write to the CSV at path with index=False, and return the merged DataFrame.
+
+    Args:
+        scores (pd.DataFrame): The scored proximity layer with stop_id and
+            score columns.
+        snapped_stops (gpd.GeoDataFrame): The snapped stops with stop_id and
+            snap_m columns.
+        layer_columns (list[str]): The list of the layer's own score columns to
+            include in the output CSV.
+        path (Path): The path to write the CSV file to.
+        
+    Returns:
+        pd.DataFrame: The merged DataFrame with columns stop_id, layer_columns, snap_m, and network_flag.
+    """
     merged = scores.merge(snapped_stops[["stop_id", "snap_m"]], on="stop_id", how="left")
     merged["network_flag"] = merged["snap_m"] > NETWORK_FLAG_M
-    merged = merged[FOOD_PROXIMITY_COLUMNS]
+    ordered_columns = ["stop_id"] + layer_columns + ["snap_m", "network_flag"]
+    merged = merged[ordered_columns]
     merged.to_csv(path, index=False)
     return merged
 
+def build_food_proximity(stops: gpd.GeoDataFrame, giant_nodes: gpd.GeoDataFrame, snapped_stops: gpd.GeoDataFrame, reachable: dict, path: Path = FOOD_PROXIMITY_OUT) -> pd.DataFrame:
+    """
+    Build the food proximity layer and write it to a CSV file.
+
+    Load the candidate SNAP retailers, assign food shares to them, snap them to
+    the giant component nodes, determine the reachable destinations for each
+    stop, score the food access for each stop, and write the scored food layer
+    to a CSV file.
+
+    Args:
+        stops (gpd.GeoDataFrame): The stops with stop_id and geometry columns.
+        giant_nodes (gpd.GeoDataFrame): The giant component nodes.
+        snapped_stops (gpd.GeoDataFrame): The snapped stops with stop_id,
+            node, snap_m, and geometry columns.
+        reachable (dict): The walk distances along the network from each stop's
+            node and excluding the snap legs.
+        path (Path): The path to write the scored proximity layer CSV file to.
+
+    Returns:
+        pd.DataFrame: The scored proximity layer with columns stop_id,
+            food_score, food_score_uncapped, food_store_count,
+            context_store_count, snap_m, and network_flag.
+    """
+    candidates = load_candidate_snap_retailers(stops)
+    candidates = assign_food_shares(candidates)
+    snapped_stores = snap_to_giant(candidates, giant_nodes)
+    destinations = reachable_destinations(reachable, snapped_stops, snapped_stores, ["layer", "share"])
+    scores = score_food(destinations, snapped_stops["stop_id"])
+    return write_proximity_output(scores, snapped_stops, FOOD_COLUMNS, path)
+
 if __name__ == "__main__":
-    build_food_proximity()
+    stops, giant_nodes, snapped_stops, reachable = walk_distance_from_stops()
+    build_food_proximity(stops, giant_nodes, snapped_stops, reachable)
