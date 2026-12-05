@@ -15,6 +15,9 @@ TEMP_CLOSED = {
     "Rego Park": "New building; a mobile library on Thursdays",
     "Rochdale Village": "HVAC replacement, reopening winter 2026-2027",
 }
+LIBRARY_COLUMNS = [
+    "library_count_weekday", "library_count_weekend"
+]
 
 def load_libraries() -> gpd.GeoDataFrame:
     """

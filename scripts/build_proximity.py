@@ -9,12 +9,16 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from proximity import ( # noqa: E402
     load_queens_stops, load_pedestrian_graph, giant_component_nodes, snap_to_giant, walk_distances, reachable_destinations, NETWORK_FLAG_M
- )
+)
 from service_layers.food import ( # noqa: E402
     load_candidate_snap_retailers, assign_food_shares, score_food, FOOD_COLUMNS
- )
+)
+from service_layers.libraries import ( # noqa: E402
+    load_libraries, score_libraries, LIBRARY_COLUMNS
+)
 
 FOOD_PROXIMITY_OUT = ROOT / "data" / "derived" / "proximity_food_2026.csv"
+LIBRARY_PROXIMITY_OUT = ROOT / "data" / "derived" / "proximity_libraries_2026.csv"
 
 def walk_distance_from_stops() -> tuple[gpd.GeoDataFrame, gpd.GeoDataFrame, gpd.GeoDataFrame, dict]:
     """
@@ -93,6 +97,34 @@ def build_food_proximity(stops: gpd.GeoDataFrame, giant_nodes: gpd.GeoDataFrame,
     scores = score_food(destinations, snapped_stops["stop_id"])
     return write_proximity_output(scores, snapped_stops, FOOD_COLUMNS, path)
 
+def build_library_proximity(giant_nodes: gpd.GeoDataFrame, snapped_stops: gpd.GeoDataFrame, reachable: dict, path: Path = LIBRARY_PROXIMITY_OUT) -> pd.DataFrame:
+    """
+    Build the library proximity layer and write it to a CSV file.
+
+    Load the library branches, snap them to the giant component nodes,
+    determine which are reachable from a bus stop, score library access for
+    each stop, and write the scored library layer to a CSV file.
+    
+    Args:
+        giant_nodes (gpd.GeoDataFrame): The giant component nodes.
+        snapped_stops (gpd.GeoDataFrame): The snapped stops with stop_id,
+            node, snap_m, and geometry columns.
+        reachable (dict): The walk distances along the network from each stop's
+            node and excluding the snap legs.
+        path (Path): The path to write the scored proximity layer CSV file to.
+    
+    Returns:
+        pd.DataFrame: The scored library proximity layer with columns
+            stop_id, library_count_weekday, library_count_weekend,
+            snap_m, and network_flag.
+    """
+    branches = load_libraries()
+    snapped_branches = snap_to_giant(branches, giant_nodes)
+    destinations = reachable_destinations(reachable, snapped_stops, snapped_branches, ["open_weekday", "open_weekend"])
+    scores = score_libraries(destinations, snapped_stops["stop_id"])
+    return write_proximity_output(scores, snapped_stops, LIBRARY_COLUMNS, path)
+
 if __name__ == "__main__":
     stops, giant_nodes, snapped_stops, reachable = walk_distance_from_stops()
     build_food_proximity(stops, giant_nodes, snapped_stops, reachable)
+    build_library_proximity(giant_nodes, snapped_stops, reachable)
