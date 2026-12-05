@@ -49,3 +49,37 @@ def load_libraries() -> gpd.GeoDataFrame:
     assert not missing_branches.any(), f"The following branches are missing a geometry: {libraries[missing_branches]['branch'].tolist()}."
     return libraries
 
+def score_libraries(destinations: pd.DataFrame, stop_ids: pd.Series) -> pd.DataFrame:
+    """
+    Score library access for each stop based on the reachable open branches.
+
+    Count the number of reachable open libraries within walking distance of each
+    stop in each snapshot and fill missing stops with 0s.
+
+    Args:
+        destinations (pd.DataFrame): The columns from
+            proximity.reachable_destinations() for each reachable destination.
+        stop_ids (pd.Series): The stop_id values for all stops, so that stops
+            with no reachable destinations are included in the output.
+
+    Returns:
+        pd.DataFrame: One row per stop, with stop_id, library_count_weekday (the
+            number of reachable open libraries on weekdays), and
+            library_count_weekend (the number of reachable open libraries on
+            weekends).
+    """
+
+    library_counts = destinations.groupby("stop_id").agg(
+        library_count_weekday=pd.NamedAgg(
+            column="open_weekday", aggfunc="sum"
+        ),
+        library_count_weekend=pd.NamedAgg(
+            column="open_weekend", aggfunc="sum"
+        )).reset_index()
+
+    counts = stop_ids.to_frame(name="stop_id").merge(
+        library_counts, on="stop_id", how="left"
+        ).fillna(0).astype({
+        "library_count_weekday": int, "library_count_weekend": int
+        })
+    return counts
