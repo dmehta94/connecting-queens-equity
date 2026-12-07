@@ -57,7 +57,7 @@ from service_layers.schools import load_candidate_schools  # noqa: E402
 # Constants
 OUTPUT = ROOT / "data" / "derived" / "queens_schools_geocoded_2026.csv"
 GEOCLIENT_URL = "https://api.nyc.gov/geoclient/v2/address"
-EXPECTED_SCHOOLS = 218
+EXPECTED_SCHOOLS = 217
 SUCCESS_CODES = {"00", "01"}
 QUEENS_BOROUGH_CODE = "4"
 DELAY_SECONDS = 1
