@@ -99,8 +99,8 @@ Known gotcha: this Windows repo uses CRLF line endings. Preserve each file's exi
 - Connectivity graph: Queens bus routes plus subway links within Queens only. No LIRR, no subway outside Queens. Community definitions use only spatial and network structure, never outcome variables.
 
 ## Workshop map
-- Live at https://dmehta94.github.io/connecting-queens-equity/map/. Built so far: NTA views with an NTA picker, a weekday/Sunday toggle, the transit dependency tract layer, the food access layer, NTA circles at borough zoom, and hollow circles for NTAs with no households (or too few served stops).
-- One screen, two or three controls: NTA picker and a weekday/Sunday toggle.
+- Live at https://dmehta94.github.io/connecting-queens-equity/map/. Built so far: NTA views with an NTA picker, a weekday/Sunday toggle, the transit dependency tract layer, an essential service picker with the food and library access layers, NTA circles at borough zoom, and hollow circles for NTAs with no households (or too few served stops).
+- One screen, at most four controls: NTA picker, essential service picker, weekday/Sunday toggle, and tract shading toggle.
 - Works on phones, venue Wi-Fi, or a video call, with no login. Precomputed and static, not a live BigQuery connection.
 - Starts with proximity; service-quality layers are added as they are completed.
 - Leaflet loads from cdnjs with SRI hashes in `map/index.html`. Upgrading Leaflet means updating both `integrity` hashes, or the map won't load.
