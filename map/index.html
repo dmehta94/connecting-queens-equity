@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;600&family=EB+Garamond:wght@500&display=swap">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" integrity="sha512-h9FcoyWjHcOcmEVkxOfTLnmZFWIH0iZhZT1H2TbOq55xssQGEJHEaIm+PgoUaZbRvQTNTluNOEfb1ZRy6D3BOw==" crossorigin="anonymous" referrerpolicy="no-referrer">
-  <link rel="stylesheet" href="style.css?v=2026-11-23">
+  <link rel="stylesheet" href="style.css?v=2026-12-08">
 </head>
 <body>
   <div id="map" aria-label="Map of Queens neighborhoods, census tracts, and bus stops"></div>
@@ -20,6 +20,12 @@
     <label for="nta-picker" class="field-label">Neighborhood (NTA)</label>
     <select id="nta-picker">
       <option value="">All of Queens</option>
+    </select>
+
+    <label for="service-picker" class="field-label service-label">Essential service</label>
+    <select id="service-picker">
+      <option value="food">Food</option>
+      <option value="libraries">Libraries</option>
     </select>
 
     <section class="figures" aria-live="polite">
@@ -42,11 +48,12 @@
         <input type="radio" name="snapshot" id="snap-weekday" value="weekday" checked>
         <label for="snap-weekday">Weekday midday</label>
         <input type="radio" name="snapshot" id="snap-sunday" value="sunday">
-        <label for="snap-sunday">Sunday midday</label>
+        <label for="snap-sunday">Weekend midday</label>
       </fieldset>
+      <p class="legend-note toggle-note">Weekend bus service is based on the Sunday schedule.</p>
 
       <p id="summary" aria-live="polite">Loading…</p>
-      <p id="food-summary" aria-live="polite"></p>
+      <p id="access-summary" aria-live="polite"></p>
     </div>
 
     <fieldset class="toggle" aria-label="Shade census tracts by">
@@ -65,24 +72,26 @@
       </div>
 
       <div class="legend-group">
-        <span class="field-label">Essential services: food</span>
         <div id="nta-legend-block">
-          <p class="legend-title">Neighborhoods: share of served stops with no nutritious, affordable food within a 5-minute walk</p>
-          <ul class="legend" id="nta-food-legend" aria-label="Color key for neighborhood circles"></ul>
+          <p class="legend-title" id="nta-legend-title"></p>
+          <ul class="legend" id="nta-legend" aria-label="Color key for neighborhood circles"></ul>
+          <p class="legend-note" data-service="libraries" hidden>These breaks differ from the food circles.</p>
           <p class="legend-note">Zoom in to see each stop.</p>
         </div>
         <div id="stop-legend-block">
-          <p class="legend-title">Stops: nutritious, affordable food within a 5-minute walk</p>
-          <ul class="legend" id="food-legend" aria-label="Color key for bus stops"></ul>
-          <p class="legend-note" id="plate-note">Plates are Harvard T.H. Chan School of Public Health's <a href="https://nutritionsource.hsph.harvard.edu/healthy-eating-plate/">Healthy Eating Plate</a>: ½ vegetables and fruits, ¼ whole grains, ¼ healthy protein. Full plate: stores cover it all.</p>
+          <p class="legend-title" id="stop-legend-title"></p>
+          <ul class="legend" id="stop-legend" aria-label="Color key for bus stops"></ul>
+          <p class="legend-note" data-service="food">Plates are Harvard T.H. Chan School of Public Health's <a href="https://nutritionsource.hsph.harvard.edu/healthy-eating-plate/">Healthy Eating Plate</a>: ½ vegetables and fruits, ¼ whole grains, ¼ healthy protein. Full plate: stores cover it all.</p>
         </div>
-        <p class="legend-note">Assumes stores are open in both weekday and Sunday service.</p>
+        <p class="legend-note" data-service="food">Assumes stores are open at both weekday and weekend midday.</p>
+        <p class="legend-note" data-service="libraries" hidden>Open means open at midday on at least one day: a weekday, or, with Weekend selected, Saturday or Sunday. Most branches are closed Sundays. Temporarily closed branches are left out.</p>
       </div>
     </div>
 
     <p class="credits">
       Data: <a href="https://opendata.cityofnewyork.us/">NYC Open Data</a>, <a href="https://www.mta.info/developers">MTA</a>,
       and U.S. Census Bureau (<a href="https://www.census.gov/programs-surveys/acs">ACS 2020–2024 5-year estimates</a>; 2020 TIGER/Line tracts).
+      Library hours: <a href="https://www.queenslibrary.org/about-us/locations">Queens Public Library</a>, December 2026.
       NYC Walks pedestrian network: Sevtsuk, A., Basu, R., Liu, L., Alhassan, A., &amp; Kollar, J. (2026).
       Spatial distribution of foot traffic in New York City and applications for urban planning.
       <cite>Nature Cities</cite>, 3, 136–145.
@@ -91,6 +100,6 @@
   </aside>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" integrity="sha512-puJW3E/qXDqYp9IfhAI54BJEaWIfloJ7JWs7OeD5i6ruC9JZL1gERT1wjtwXFlh7CjE7ZJ+/vcRZRkIYIb6p4g==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-  <script src="app.js?v=2026-11-23-ca37d5"></script>
+  <script src="app.js?v=2026-12-08-3c1819"></script>
 </body>
 </html>

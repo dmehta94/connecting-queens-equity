@@ -18,6 +18,10 @@ for map/index.html to load:
   only, so express-only stops count as not served here. Each stop also carries
   its food access figures from data/derived/proximity_food_2026.csv (built by
   proximity.build_food_proximity()); the score is the same in both snapshots.
+  Library access is a yes/no per snapshot (`library_weekday`, `library_sunday`),
+  from data/derived/proximity_libraries_2026.csv (built by
+  scripts/build_proximity.py). The map's Sunday snapshot uses the file's weekend
+  figure: a branch open at midday on Saturday or Sunday.
 
 map/data/ is committed so the map can be served as static files. Nothing is
 written to BigQuery.
@@ -53,6 +57,9 @@ TRACT_NTA = ROOT / "data" / "derived" / "tract_nta_queens_2024.csv"
 FOOD_PROXIMITY = ROOT / "data" / "derived" / "proximity_food_2026.csv"
 FOOD_COLUMNS = ["food_score", "food_store_count", "context_store_count", "network_flag"]
 SCORE_DECIMALS = 2
+LIBRARY_PROXIMITY = ROOT / "data" / "derived" / "proximity_libraries_2026.csv"
+# Map snapshot name -> library CSV column. The CSV's "weekend" is shown under "sunday".
+LIBRARY_SNAPSHOTS = {"weekday": "library_count_weekday", "sunday": "library_count_weekend"}
 POLYLABEL_TOLERANCE_M = 5
 QUEENS_COUNTYFP = "081"
 OUT_DIR = ROOT / "map" / "data"
@@ -159,6 +166,37 @@ def tag_stops(stops: gpd.GeoDataFrame, ntas: gpd.GeoDataFrame) -> gpd.GeoDataFra
     return tagged
 
 
+def read_stop_layer(path: Path, columns: list[str], stops: gpd.GeoDataFrame) -> pd.DataFrame:
+    """
+    Read a per-stop proximity CSV and check that it covers exactly the map stops.
+
+    Args:
+        path: A proximity CSV with a `stop_id` column.
+        columns: The other columns to read.
+        stops: The map stops.
+
+    Returns:
+        pd.DataFrame: `stop_id` plus `columns`.
+
+    Raises:
+        ValueError: If the CSV has duplicate stop IDs, or any stop is missing
+        from either side, so no stop reaches the map without a figure.
+    """
+
+    layer = pd.read_csv(path, dtype={"stop_id": str}, usecols=["stop_id", *columns])
+    if layer["stop_id"].duplicated().any():
+        raise ValueError(f"Duplicate stop_id values in {path.name}")
+    map_only = sorted(set(stops["stop_id"]) - set(layer["stop_id"]))
+    csv_only = sorted(set(layer["stop_id"]) - set(stops["stop_id"]))
+    if map_only or csv_only:
+        raise ValueError(
+            f"{path.name} doesn't match the map stops: {len(map_only)} map stops missing from "
+            f"it (first: {map_only[:5]}), {len(csv_only)} CSV stops not on the map "
+            f"(first: {csv_only[:5]})"
+        )
+    return layer
+
+
 def add_food_access(stops: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
     """
     Join each stop's food access figures from the food proximity CSV.
@@ -171,24 +209,42 @@ def add_food_access(stops: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
         rounded to SCORE_DECIMALS.
 
     Raises:
-        ValueError: If the CSV has duplicate stop IDs, or any stop is missing
-        from either side, so no stop reaches the map without a score.
+        ValueError: From read_stop_layer().
     """
 
-    food = pd.read_csv(FOOD_PROXIMITY, dtype={"stop_id": str}, usecols=["stop_id", *FOOD_COLUMNS])
-    if food["stop_id"].duplicated().any():
-        raise ValueError(f"Duplicate stop_id values in {FOOD_PROXIMITY.name}")
-    map_only = sorted(set(stops["stop_id"]) - set(food["stop_id"]))
-    csv_only = sorted(set(food["stop_id"]) - set(stops["stop_id"]))
-    if map_only or csv_only:
-        raise ValueError(
-            f"Food CSV doesn't match the map stops: {len(map_only)} map stops missing from "
-            f"{FOOD_PROXIMITY.name} (first: {map_only[:5]}), {len(csv_only)} CSV stops not on the map "
-            f"(first: {csv_only[:5]})"
-        )
+    food = read_stop_layer(FOOD_PROXIMITY, FOOD_COLUMNS, stops)
     food["food_score"] = food["food_score"].round(SCORE_DECIMALS)
     food["network_flag"] = food["network_flag"].astype(bool)
     return stops.merge(food, on="stop_id", how="left", validate="one_to_one")
+
+
+def add_library_access(stops: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
+    """
+    Join whether each stop reaches at least one open library in each snapshot.
+
+    Args:
+        stops: Output of add_food_access().
+
+    Returns:
+        gpd.GeoDataFrame: `stops` plus boolean `library_weekday` and
+        `library_sunday`. The counts themselves stay out of the map data.
+
+    Raises:
+        ValueError: From read_stop_layer(), or if the library file's
+        network_flag disagrees with the food file's, which would mean the two
+        were built from different walk setups.
+    """
+
+    columns = [*LIBRARY_SNAPSHOTS.values(), "network_flag"]
+    libraries = read_stop_layer(LIBRARY_PROXIMITY, columns, stops)
+    merged = stops.merge(libraries, on="stop_id", how="left", validate="one_to_one",
+                         suffixes=("", "_library"))
+    mismatched = int((merged["network_flag"] != merged["network_flag_library"].astype(bool)).sum())
+    if mismatched:
+        raise ValueError(f"network_flag differs between the food and library files at {mismatched} stops")
+    for snapshot, column in LIBRARY_SNAPSHOTS.items():
+        merged[f"library_{snapshot}"] = merged[column] > 0
+    return merged.drop(columns=[*LIBRARY_SNAPSHOTS.values(), "network_flag_library"])
 
 
 def load_tract_figures() -> pd.DataFrame:
@@ -333,7 +389,7 @@ def main() -> None:
     """
 
     ntas = load_queens_ntas()
-    stops = add_food_access(tag_stops(load_queens_stops(), ntas))
+    stops = add_library_access(add_food_access(tag_stops(load_queens_stops(), ntas)))
     figures = load_tract_figures()
     tracts = build_tracts(figures, ntas)
 
@@ -359,6 +415,10 @@ def main() -> None:
     print(f"  weekday midday local service: {int(stops['weekday'].sum())}")
     print(f"  sunday midday local service:  {int(stops['sunday'].sum())}")
     print(f"  food score 0: {int((stops['food_score'] == 0).sum())}; network_flag: {int(stops['network_flag'].sum())}")
+    for snapshot in LIBRARY_SNAPSHOTS:
+        reaches = stops[f"library_{snapshot}"]
+        print(f"  library within reach, {snapshot}: {int(reaches.sum())} of all stops; "
+              f"{int((reaches & stops[snapshot]).sum())} of {int(stops[snapshot].sum())} served")
     print(f"\n{nta_path.name}: {nta_path.stat().st_size / 1024:.0f} KB")
     print(f"{stops_path.name}: {stops_path.stat().st_size / 1024:.0f} KB")
     print(f"{tracts_path.name}: {tracts_path.stat().st_size / 1024:.0f} KB")

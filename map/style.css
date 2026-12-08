@@ -12,7 +12,7 @@
   --line: #d9d0c1;
   --panel: rgba(244, 239, 230, 0.97);
 
-  /* Data (map); food access stop colors live in app.js (FOOD_CLASSES) */
+  /* Data (map); access stop colors live in app.js (FOOD_CLASSES, LIBRARY_CLASSES) */
   --unserved: #8a8f96;
   --nodata: #e4ded3;
 }
@@ -87,6 +87,8 @@ select {
   color: var(--ink);
 }
 
+.service-label { margin-top: 10px; }
+
 .figures {
   margin: 12px 0 0;
 }
@@ -159,6 +161,7 @@ select {
 }
 
 .section .toggle { margin-top: 0; }
+.toggle-note { font-size: 13px; line-height: 1.45; }
 
 .tract-legend {
   margin: 8px 0 0;
@@ -256,7 +259,7 @@ select {
   border-radius: 50%;
 }
 
-#food-summary {
+#access-summary {
   margin: 8px 0 0;
   font-weight: 600;
   line-height: 1.45;
@@ -272,8 +275,8 @@ select {
   font-size: 13px;
 }
 
-.leaflet-popup-content .food-line { margin-top: 4px; }
-.leaflet-popup-content .food-note { margin-top: 4px; font-style: italic; color: var(--muted); }
+.leaflet-popup-content .access-line { margin-top: 4px; }
+.leaflet-popup-content .access-note { margin-top: 4px; font-style: italic; color: var(--muted); }
 
 .credits {
   margin: 10px 0 0;

@@ -1,5 +1,5 @@
-// Workshop map: Queens NTAs, census tracts, bus stops (or NTA food circles at borough zoom),
-// NTA picker, two switches (tract shading and weekday/Sunday service).
+// Workshop map: Queens NTAs, census tracts, bus stops (or NTA circles at borough zoom),
+// NTA picker, essential service picker, two switches (tract shading and weekday/Sunday service).
 // Static: reads precomputed GeoJSON from data/ (built by scripts/build_map_data.py).
 
 // Data version stamped on this script's tag by build_map_data.py; added to data fetches
@@ -7,7 +7,7 @@
 const DATA_VERSION = new URL(document.currentScript.src).searchParams.get("v");
 
 const QUEENS_CENTER = [40.705, -73.82];
-const SNAPSHOT_LABELS = { weekday: "weekday midday", sunday: "Sunday midday" };
+const SNAPSHOT_LABELS = { weekday: "weekday midday", sunday: "weekend midday" };
 
 // Tract shading. Ordered single-hue scales (ColorBrewer Purples and Greens, 5 classes),
 // light to dark; a value at a break falls in the higher class.
@@ -68,7 +68,61 @@ const NTA_FOOD_CLASSES = [
   { min: 0.8, label: "80% or more", fill: "#1C1C1A", ring: "#ffffff" },
 ];
 
-const state = { nta: "", snapshot: "weekday", measure: "cars" };
+// Libraries are yes/no at each stop: "None" matches food's "None", the other class is amber.
+const LIBRARY_CLASSES = [
+  { reached: false, label: "None", fill: "#1C1C1A", ring: "#ffffff" },
+  { reached: true, label: "At least one", fill: "#fec44f", ring: "#1C1C1A" },
+];
+
+// Library circles have their own breaks: most NTAs have over 80% of served stops without a
+// library, so food's breaks would paint nearly every circle the same.
+const NTA_LIBRARY_CLASSES = [
+  { min: 0, label: "Under 80%", fill: "#fff7bc", ring: "#1C1C1A" },
+  { min: 0.8, label: "80% to under 90%", fill: "#fec44f", ring: "#1C1C1A" },
+  { min: 0.9, label: "90% to under 100%", fill: "#d95f0e", ring: "#1C1C1A" },
+  { min: 1, label: "100%: no served stop has one", fill: "#1C1C1A", ring: "#ffffff" },
+];
+
+// The map's Sunday snapshot shows weekend library access (see build_map_data.py).
+const LIBRARY_WHEN = { weekday: "on a weekday", sunday: "on Saturday or Sunday" };
+
+// One entry per essential service in the picker. To add a layer: add its stop fields in
+// build_map_data.py, an entry here, and an <option> in index.html.
+//   lacks(p, snapshot): the stop has no access (counted for the summary and NTA circles)
+//   stopClass(p, snapshot): the legend class that colors the stop
+//   missing(snapshot): finishes "N of M served stops ..."
+const SERVICES = {
+  food: {
+    lacks: (p) => p.food_score === 0,
+    stopClass: (p) => foodClass(p.food_score),
+    stopClasses: FOOD_CLASSES,
+    ntaClasses: NTA_FOOD_CLASSES,
+    missing: () => "have no nutritious, affordable food within a 5-minute walk",
+    stopTitle: "Stops: nutritious, affordable food within a 5-minute walk",
+    ntaTitle: "Neighborhoods: share of served stops with no nutritious, affordable food within a 5-minute walk",
+    popupLines: (p) => [
+      `Nutritious, affordable food within a 5-minute walk: ${foodClass(p.food_score).label.toLowerCase()}`,
+      `Grocery and food stores within a 5-minute walk: ${p.food_store_count}`,
+      `Other food retailers (convenience stores, pharmacies, dollar stores, Restaurant Meals Program restaurants): ${p.context_store_count}`,
+    ],
+    flagNote: "This stop is far from the mapped sidewalks, so this score is less reliable.",
+  },
+  libraries: {
+    lacks: (p, snapshot) => !p[`library_${snapshot}`],
+    stopClass: (p, snapshot) => LIBRARY_CLASSES[p[`library_${snapshot}`] ? 1 : 0],
+    stopClasses: LIBRARY_CLASSES,
+    ntaClasses: NTA_LIBRARY_CLASSES,
+    missing: (snapshot) => `have no library open at midday ${LIBRARY_WHEN[snapshot]} within a 5-minute walk`,
+    stopTitle: "Stops: open library within a 5-minute walk",
+    ntaTitle: "Neighborhoods: share of served stops with no open library within a 5-minute walk",
+    popupLines: (p, snapshot) => [
+      `Library open at midday ${LIBRARY_WHEN[snapshot]} within a 5-minute walk: ${p[`library_${snapshot}`] ? "yes" : "no"}`,
+    ],
+    flagNote: "This stop is far from the mapped sidewalks, so this result is less reliable.",
+  },
+};
+
+const state = { nta: "", service: "food", snapshot: "weekday", measure: "cars" };
 
 const map = L.map("map", { preferCanvas: true, zoomControl: true }).setView(QUEENS_CENTER, 11);
 
@@ -132,15 +186,20 @@ function foodClass(score) {
   return match;
 }
 
+// The darkest class in every key is ink with a white ring.
+function isDarkest(c) {
+  return c.ring === "#ffffff";
+}
+
 function stopStyle(feature) {
   const served = feature.properties[state.snapshot];
   const inPick = !state.nta || feature.properties.nta2020 === state.nta;
-  const food = foodClass(feature.properties.food_score);
+  const access = SERVICES[state.service].stopClass(feature.properties, state.snapshot);
   return {
     radius: inPick ? 4 : 2.5,
-    color: served ? food.ring : getCss("--unserved"),
-    weight: served && food.score > 0 ? 1 : 1.5,
-    fillColor: served ? food.fill : "#ffffff",
+    color: served ? access.ring : getCss("--unserved"),
+    weight: served && !isDarkest(access) ? 1 : 1.5,
+    fillColor: served ? access.fill : "#ffffff",
     fillOpacity: inPick ? 1 : 0.5,
     opacity: inPick ? 1 : 0.5,
   };
@@ -190,20 +249,26 @@ function formatCount(n) {
   return n.toLocaleString("en-US");
 }
 
-// Stop and food counts per snapshot, keyed by NTA code ("" = all of Queens). Built once when
+// Stop and access counts per snapshot, keyed by NTA code ("" = all of Queens). Built once when
 // the stops load; the panel, the NTA circles, and their popups all read this table, so their
 // figures can't differ. Counts of served stops, never an average of scores.
 const stopCounts = { weekday: {}, sunday: {} };
+
+function emptyCounts() {
+  return { stops: 0, served: 0, lacking: Object.fromEntries(Object.keys(SERVICES).map((key) => [key, 0])) };
+}
 
 function buildStopCounts() {
   for (const [snapshot, table] of Object.entries(stopCounts)) {
     for (const { properties: p } of stops) {
       for (const key of ["", p.nta2020]) {
-        const c = (table[key] ??= { stops: 0, served: 0, noFood: 0 });
+        const c = (table[key] ??= emptyCounts());
         c.stops += 1;
         if (p[snapshot]) {
           c.served += 1;
-          if (p.food_score === 0) c.noFood += 1;
+          for (const [name, service] of Object.entries(SERVICES)) {
+            if (service.lacks(p, snapshot)) c.lacking[name] += 1;
+          }
         }
       }
     }
@@ -211,12 +276,13 @@ function buildStopCounts() {
 }
 
 function countsFor(nta) {
-  return stopCounts[state.snapshot][nta] ?? { stops: 0, served: 0, noFood: 0 };
+  return stopCounts[state.snapshot][nta] ?? emptyCounts();
 }
 
-function noFoodSentence(c) {
-  return `${formatCount(c.noFood)} of ${formatCount(c.served)} served stops (${Math.round(100 * c.noFood / c.served)}%) `
-    + "have no nutritious, affordable food within a 5-minute walk.";
+function accessSentence(c) {
+  const lacking = c.lacking[state.service];
+  return `${formatCount(lacking)} of ${formatCount(c.served)} served stops (${Math.round(100 * lacking / c.served)}%) `
+    + `${SERVICES[state.service].missing(state.snapshot)}.`;
 }
 
 function updateSummary() {
@@ -225,9 +291,9 @@ function updateSummary() {
   summary.textContent = c.stops === 0
     ? `${place}: no bus stops.`
     : `${place}: ${formatCount(c.served)} of ${formatCount(c.stops)} bus stops have scheduled local service at ${SNAPSHOT_LABELS[state.snapshot]}.`;
-  document.getElementById("food-summary").textContent = c.served === 0
+  document.getElementById("access-summary").textContent = c.served === 0
     ? `${place}: no served stops in this snapshot.`
-    : noFoodSentence(c);
+    : accessSentence(c);
 }
 
 function legendItems(classes, dotFor) {
@@ -243,32 +309,40 @@ function legendItems(classes, dotFor) {
   });
 }
 
-function fillFoodLegends() {
-  const ringStyle = (c, darkest) => ({
+// Keys, titles, and notes for the picked essential service.
+function fillAccessLegends() {
+  const service = SERVICES[state.service];
+  const ringStyle = (c) => ({
     background: c.fill,
-    border: `${darkest ? 2 : 1}px solid ${c.ring}`,
-    boxShadow: darkest ? `0 0 0 1px ${c.fill}` : "",
+    border: `${isDarkest(c) ? 2 : 1}px solid ${c.ring}`,
+    boxShadow: isDarkest(c) ? `0 0 0 1px ${c.fill}` : "",
   });
+  document.getElementById("stop-legend-title").textContent = service.stopTitle;
+  document.getElementById("nta-legend-title").textContent = service.ntaTitle;
+  for (const note of document.querySelectorAll("[data-service]")) {
+    note.hidden = note.dataset.service !== state.service;
+  }
   // Hollow stops: solid gray ring (stopStyle). Hollow NTA circles: dashed ink ring (circleStyle).
   const unserved = { label: "No scheduled local service in this snapshot" };
-  document.getElementById("food-legend").replaceChildren(...legendItems(
-    [...FOOD_CLASSES, unserved],
+  document.getElementById("stop-legend").replaceChildren(...legendItems(
+    [...service.stopClasses, unserved],
     (c) => (c === unserved
       ? { background: "#ffffff", border: "2px solid var(--unserved)" }
-      : ringStyle(c, c.score === 0)),
+      : ringStyle(c)),
   ));
   const tooFew = { label: `Fewer than ${MIN_SERVED} served stops, or no households` };
-  document.getElementById("nta-food-legend").replaceChildren(...legendItems(
-    [...NTA_FOOD_CLASSES, tooFew],
+  document.getElementById("nta-legend").replaceChildren(...legendItems(
+    [...service.ntaClasses, tooFew],
     (c) => (c === tooFew
       ? { background: "transparent", border: "1.5px dashed var(--ink)" }
-      : ringStyle(c, c.min === 0.8)),
+      : ringStyle(c)),
   ));
 }
 
-function ntaFoodClass(share) {
-  let match = NTA_FOOD_CLASSES[0];
-  for (const c of NTA_FOOD_CLASSES) if (share >= c.min) match = c;
+function ntaClass(share) {
+  const classes = SERVICES[state.service].ntaClasses;
+  let match = classes[0];
+  for (const c of classes) if (share >= c.min) match = c;
   return match;
 }
 
@@ -277,13 +351,13 @@ function circleStyle(nta) {
   if (noHouseholds.has(nta) || c.served < MIN_SERVED) {
     return { radius: ntaCircleRadius(), color: getCss("--ink"), weight: 1.5, dashArray: "3 3", fillOpacity: 0, opacity: 1 };
   }
-  const food = ntaFoodClass(c.noFood / c.served);
+  const access = ntaClass(c.lacking[state.service] / c.served);
   return {
     radius: ntaCircleRadius(),
-    color: food.ring,
-    weight: food.min === 0.8 ? 2 : 1.5,
+    color: access.ring,
+    weight: isDarkest(access) ? 2 : 1.5,
     dashArray: null,
-    fillColor: food.fill,
+    fillColor: access.fill,
     fillOpacity: 1,
     opacity: 1,
   };
@@ -326,6 +400,7 @@ function render() {
   renderMapLayers();
   updateFigures();
   updateLegend();
+  fillAccessLegends();
   updateSummary();
 }
 
@@ -344,7 +419,7 @@ function ntaPopup(nta) {
     ? "No households live here, so no share is shown."
     : c.served < MIN_SERVED
     ? `Too few served stops to show a share: ${c.served} at ${SNAPSHOT_LABELS[state.snapshot]}.`
-    : noFoodSentence(c);
+    : accessSentence(c);
   div.append(name, detail);
   return div;
 }
@@ -464,21 +539,17 @@ function stopPopup(feature) {
     : `No scheduled local service at ${SNAPSHOT_LABELS[state.snapshot]}`;
   div.append(name, detail);
 
-  const lines = [
-    `Nutritious, affordable food within a 5-minute walk: ${foodClass(p.food_score).label.toLowerCase()}`,
-    `Grocery and food stores within a 5-minute walk: ${p.food_store_count}`,
-    `Other food retailers (convenience stores, pharmacies, dollar stores, Restaurant Meals Program restaurants): ${p.context_store_count}`,
-  ];
-  for (const text of lines) {
+  const service = SERVICES[state.service];
+  for (const text of service.popupLines(p, state.snapshot)) {
     const line = document.createElement("div");
-    line.className = "food-line";
+    line.className = "access-line";
     line.textContent = text;
     div.append(line);
   }
   if (p.network_flag) {
     const note = document.createElement("div");
-    note.className = "food-note";
-    note.textContent = "This stop is far from the mapped sidewalks, so this score is less reliable.";
+    note.className = "access-note";
+    note.textContent = service.flagNote;
     div.append(note);
   }
   return div;
@@ -488,6 +559,12 @@ picker.addEventListener("change", () => {
   state.nta = picker.value;
   render();
   zoomToSelection();
+});
+
+document.getElementById("service-picker").addEventListener("change", (event) => {
+  state.service = event.target.value;
+  map.closePopup();
+  render();
 });
 
 document.querySelectorAll('input[name="snapshot"]').forEach((input) => {
@@ -505,6 +582,8 @@ document.querySelectorAll('input[name="measure"]').forEach((input) => {
   });
 });
 
+// Browsers can restore a form's last choice on reload; match the state to the control.
+state.service = document.getElementById("service-picker").value;
 updateLegend();
-fillFoodLegends();
+fillAccessLegends();
 init();

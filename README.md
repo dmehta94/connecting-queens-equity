@@ -130,7 +130,7 @@ See `requirements.txt`. Key packages: <!-- TODO: Fill in later, once key package
 
 ## Next Steps – The Policy Product
 * **Workshop**: *The Connecting Queens Digital Scavenger Hunt: A Single Borough, a Single Fare*, a one-hour hands-on hybrid workshop proposed for NYC Open Data Week 2027.
-* **Workshop map (live)**: [dmehta94.github.io/connecting-queens-equity/map/](https://dmehta94.github.io/connecting-queens-equity/map/). A static, precomputed map of Queens with neighborhood (NTA) views, an NTA picker, and a weekday/Sunday toggle. It shows a transit dependency layer by census tract and a food access layer at each bus stop. At borough zoom, each NTA is shown as one circle; NTAs with no households (or too few served stops) are shown as hollow circles.
+* **Workshop map (live)**: [dmehta94.github.io/connecting-queens-equity/map/](https://dmehta94.github.io/connecting-queens-equity/map/). A static, precomputed map of Queens with neighborhood (NTA) views, an NTA picker, and a weekday/weekend toggle. It shows a transit dependency layer by census tract and a food access layer at each bus stop. At borough zoom, each NTA is shown as one circle; NTAs with no households (or too few served stops) are shown as hollow circles.
 * The map needs no login and is built to work on phones, venue Wi-Fi, or a video call.
 * Service quality layers (excess wait time, missing service, crowding) are added to the map as they are completed.
 
