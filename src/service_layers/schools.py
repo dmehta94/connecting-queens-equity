@@ -4,6 +4,7 @@ import pandas as pd
 from proximity import ROOT
 
 CCD_SCHOOLS = ROOT / "data" / "raw" / "nces_ccd_schools_2025_26.csv"
+GEOCODED_SCHOOLS = ROOT / "data" / "derived" / "queens_schools_geocoded_2026.csv"
 
 GRADE_FLAGS = [f"G_{g}_OFFERED" for g in range(7, 13)]
 
@@ -11,6 +12,9 @@ CCD_COLUMNS = [
     "NCESSCH", "SCH_NAME", "LEA_NAME", "SCH_TYPE_TEXT", "CHARTER_TEXT",
     "SY_STATUS_TEXT", "GSHI", "LSTREET1", "LCITY", "LSTATE", "LZIP",
 ] + GRADE_FLAGS
+KEEP_COLUMNS = [
+    "ncessch", "school", "level", "geometry"
+]
 
 OPEN_STATUSES = ["Open", "New", "Changed Boundary/Agency"]
 
@@ -43,3 +47,44 @@ def load_candidate_schools() -> pd.DataFrame:
     is_excluded = schools["NCESSCH"] == ROSE_M_SINGER
     candidate_schools = schools[in_queens & is_open & is_secondary & ~is_excluded]
     return candidate_schools
+
+def load_schools() -> gpd.GeoDataFrame:
+    """
+    Load all open public schools in Queens that serve any of grades 7-12 with
+    their street-side point and which level they serve (middle, high, or both).
+    
+    Read in the geocoded schools csv as a DataFrame, assign a geometry based
+    on longitude and latituds to make it a GeoDataFrame, right merge with
+    the output of load_candidate_schools() on "ncessch" = "NCESSCH", define a
+    column indicating the level(s) served, reduce to KEEP_COLUMNS, and output
+    the new merged GeoDataFrame. No school in the output serves neither level.
+
+    Returns:
+        gpd.GeoDataFrame: one row per school, in EPSG:4326, with columns
+        "ncessch", "school", "level", and "geometry"
+    """
+    school_points = pd.read_csv(GEOCODED_SCHOOLS, dtype={"ncessch": str})
+    school_points = gpd.GeoDataFrame(
+        school_points, geometry=gpd.points_from_xy(
+            school_points["lon"], school_points["lat"]
+        ), crs="EPSG:4326"
+    )
+    schools = school_points.merge(
+        load_candidate_schools(), left_on="ncessch",
+        right_on="NCESSCH", how="right"
+    )
+    is_middle = (schools[GRADE_FLAGS[:2]] == "Yes").any(axis=1)
+    is_high = (schools[GRADE_FLAGS[2:]] == "Yes").any(axis=1)
+
+    schools.loc[(is_middle & is_high), "level"] = "both"
+    schools.loc[(is_middle & ~is_high), "level"] = "middle"
+    schools.loc[(~is_middle & is_high), "level"] = "high"
+    schools.loc[(~is_middle & ~is_high), "level"] = "neither"
+
+    missing_geoms = schools["geometry"].isna()
+    assert not missing_geoms.any(), f"The following schools are missing a geometry: {schools[missing_geoms]['school'].tolist()}."
+    neither_levels = schools["level"] == "neither"
+    assert not neither_levels.any(), f"The following schools do not serve any of grades 7-12: {schools[neither_levels]['school'].tolist()}."
+    schools = schools[KEEP_COLUMNS]
+
+    return schools
