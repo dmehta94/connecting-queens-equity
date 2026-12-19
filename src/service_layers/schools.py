@@ -15,6 +15,9 @@ CCD_COLUMNS = [
 KEEP_COLUMNS = [
     "ncessch", "school", "level", "geometry"
 ]
+SCHOOL_COLUMNS = [
+    "school_count_middle", "school_count_high", "school_count_both"
+]
 
 OPEN_STATUSES = ["Open", "New", "Changed Boundary/Agency"]
 
@@ -88,3 +91,35 @@ def load_schools() -> gpd.GeoDataFrame:
     schools = schools[KEEP_COLUMNS]
 
     return schools
+
+def score_schools(destinations: pd.DataFrame, stop_ids: pd.Series) -> pd.DataFrame:
+    """
+    Score school access for each stop based on the number of reachable schools
+    serving any of grades 7-12.
+
+    Count the number of schools within walking distance of each stop by level
+        (middle, high, both).
+
+    Args:
+        destinations (pd.DataFrame): The columns from
+            proximity.reachable_destinations() for each stop.
+        stop_ids (pd.Series): The stop_id values for all stops, so that stops
+            with no reachable destinations are included in the output.
+
+    Returns:
+        pd.DataFrame: One row per stop with stop_id as a string, school_count_middle,
+            school_count_high, and school_count_both as ints.
+    """
+    school_counts = pd.crosstab(
+        destinations["stop_id"].astype(str), destinations["level"]
+    ).reindex(
+        columns=["middle", "high", "both"], fill_value=0
+    ).reindex(
+        index=stop_ids.astype(str), fill_value=0
+    ).add_prefix(
+        "school_count_"
+    ).rename_axis(
+        "stop_id"
+    ).reset_index()
+    school_counts[SCHOOL_COLUMNS] = school_counts[SCHOOL_COLUMNS].astype(int)
+    return school_counts
