@@ -229,3 +229,24 @@ def count_observed(vehicles: pd.DataFrame, terminals: set) -> pd.DataFrame:
     kept = kept.assign(sweep=kept["collected_at"].dt.floor(SWEEP))
     counts = kept.groupby(["sweep"] + KEY)["vehicle_id"].nunique()
     return counts.rename("observed").reset_index()
+
+
+def score_sweeps(
+        moments: pd.DataFrame,
+        trips: pd.DataFrame,
+        observed: pd.DataFrame
+) -> pd.DataFrame:
+    """
+    Compare scheduled and observed buses in each sweep.
+
+    Returns:
+        pd.DataFrame: moments plus `scheduled`, `observed`, `shortfall`, and
+        `surplus`, the last two each floored at zero.
+    """
+    sweeps = moments.assign(scheduled=count_scheduled(moments, trips))
+    sweeps = sweeps.merge(observed, on=["sweep"] + KEY, how="left")
+    sweeps["observed"] = sweeps["observed"].fillna(0).astype(int)
+    difference = sweeps["scheduled"] - sweeps["observed"]
+    sweeps["shortfall"] = difference.clip(lower=0)
+    sweeps["surplus"] = (-difference).clip(lower=0)
+    return sweeps

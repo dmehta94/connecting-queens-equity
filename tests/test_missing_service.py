@@ -114,3 +114,21 @@ def test_a_route_with_no_rows_is_unknown_only_if_a_fetch_failed():
 
     assert len(failed) == 0
     assert list(clean["t"]) == [utc("2026-11-18 10:00:30")]
+
+
+def test_surplus_does_not_offset_shortfall():
+    times = [utc("2026-11-18 10:05"), utc("2026-11-18 10:20")]
+    trips = pd.DataFrame({
+        "route_id": "Q1", "direction_id": "0",
+        "start_at": [utc("2026-11-18 10:00")] * 2,
+        "penult_at": [utc("2026-11-18 11:00")] * 2})
+    moments = pd.DataFrame({
+        "sweep": [t.floor("15min") for t in times],
+        "route_id": "Q1", "direction_id": "0", "t": times})
+    observed = moments.assign(observed=[0, 4])[
+        ["sweep", "route_id", "direction_id", "observed"]]
+
+    sweeps = ms.score_sweeps(moments, trips, observed)
+
+    assert list(sweeps["shortfall"]) == [2, 0]
+    assert list(sweeps["surplus"]) == [0, 2]
