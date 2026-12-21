@@ -175,3 +175,35 @@ def build_moments(
         moments["duration_seconds"] / 2, unit="s")
     moments = moments.assign(t=moments["t"].fillna(middle))
     return moments[["sweep"] + KEY + ["t"]].reset_index(drop=True)
+
+
+def count_scheduled(moments: pd.DataFrame, trips: pd.DataFrame) -> pd.Series:
+    """
+    Count trips on the road at each moment.
+
+    A trip counts from leaving its first stop until it reaches its
+    second-to-last stop.
+
+    Args:
+        moments: `route_id`, `direction_id`, `t` (UTC).
+        trips: `route_id`, `direction_id`, `start_at`, `penult_at` (UTC).
+
+    Returns:
+        pd.Series: Counts, indexed like `moments`.
+    """
+    def utc(values):
+        return values.dt.tz_convert("UTC").dt.tz_localize(None).to_numpy("datetime64[ns]")
+
+    counts = pd.Series(0, index=moments.index, dtype=int)
+    by_key = dict(tuple(trips.groupby(KEY)))
+    for key, group in moments.groupby(KEY):
+        if key not in by_key:
+            continue
+        starts = utc(by_key[key]["start_at"])
+        ends = utc(by_key[key]["penult_at"])
+        starts.sort()
+        ends.sort()
+        t = utc(group["t"])
+        counts.loc[group.index] = (
+            starts.searchsorted(t, "right") - ends.searchsorted(t, "right"))
+    return counts

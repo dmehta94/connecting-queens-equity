@@ -40,6 +40,30 @@ def make_log(text, fetch_errors=0):
                          "fetch_errors": [fetch_errors]})
 
 
+def test_a_trip_counts_until_its_second_to_last_stop():
+    trips, stop_times = make_trips(
+        ("t1", "D", [("a", 36000), ("b", 36600), ("c", 37200)]))
+    spans = ms.trip_spans(stop_times, trips)
+    scheduled, _ = ms.day_schedule(spans, date(2026, 11, 18), {"D"}, {"D"})
+    moments = pd.DataFrame({
+        "route_id": "Q1", "direction_id": "0",
+        "t": [utc("2026-11-18 09:59"), utc("2026-11-18 10:05"),
+              utc("2026-11-18 10:11")]})
+
+    assert list(ms.count_scheduled(moments, scheduled)) == [0, 1, 0]
+
+
+def test_trips_past_midnight_come_from_the_previous_service_date():
+    trips, stop_times = make_trips(
+        ("late", "TUE", [("a", 86400), ("b", 90000), ("c", 93600)]))
+    spans = ms.trip_spans(stop_times, trips)
+    scheduled, _ = ms.day_schedule(spans, date(2026, 11, 18), {"WED"}, {"TUE"})
+    moments = pd.DataFrame({"route_id": ["Q1"], "direction_id": ["0"],
+                            "t": [utc("2026-11-18 00:30")]})
+
+    assert list(ms.count_scheduled(moments, scheduled)) == [1]
+
+
 def test_a_date_with_only_overnight_service_is_not_scheduled():
     trips, stop_times = make_trips(
         ("t1", "D", [("a", 0), ("b", 600), ("c", 1200)]))
