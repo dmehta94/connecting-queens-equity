@@ -207,3 +207,25 @@ def count_scheduled(moments: pd.DataFrame, trips: pd.DataFrame) -> pd.Series:
         counts.loc[group.index] = (
             starts.searchsorted(t, "right") - ends.searchsorted(t, "right"))
     return counts
+
+
+def count_observed(vehicles: pd.DataFrame, terminals: set) -> pd.DataFrame:
+    """
+    Count distinct buses per sweep, route, and direction, away from terminals.
+
+    Buses with no next stop, or whose next stop is a terminal, are left out.
+
+    Args:
+        vehicles: `route_id`, `direction_id`, `next_stop_id`, `vehicle_id`,
+            `collected_at`.
+        terminals: Output of terminal_stops.
+
+    Returns:
+        pd.DataFrame: `sweep`, `route_id`, `direction_id`, `observed`.
+    """
+    keys = zip(vehicles["route_id"], vehicles["direction_id"], vehicles["next_stop_id"])
+    at_terminal = pd.Series([k in terminals for k in keys], index=vehicles.index)
+    kept = vehicles[vehicles["next_stop_id"].notna() & ~at_terminal]
+    kept = kept.assign(sweep=kept["collected_at"].dt.floor(SWEEP))
+    counts = kept.groupby(["sweep"] + KEY)["vehicle_id"].nunique()
+    return counts.rename("observed").reset_index()

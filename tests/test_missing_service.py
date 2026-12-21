@@ -93,6 +93,18 @@ def test_a_short_turn_stop_is_not_a_terminal():
     assert terminals == {("Q1", "0", "a"), ("Q1", "0", "d")}
 
 
+def test_observed_skips_duplicates_terminals_and_missing_stops():
+    vehicles = make_vehicles(
+        ("v1", "b", "2026-11-18 10:00:05"),
+        ("v1", "b", "2026-11-18 10:00:06"),
+        ("v2", "a", "2026-11-18 10:00:07"),
+        ("v3", None, "2026-11-18 10:00:08"))
+
+    observed = ms.count_observed(vehicles, {("Q1", "0", "a")})
+
+    assert list(observed["observed"]) == [1]
+
+
 def test_a_route_with_no_rows_is_unknown_only_if_a_fetch_failed():
     empty = make_vehicles(("v1", "b", "2026-11-18 10:00")).iloc[0:0]
     empty["collected_at"] = pd.to_datetime(empty["collected_at"], utc=True)
