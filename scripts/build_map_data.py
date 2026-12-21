@@ -22,6 +22,9 @@ for map/index.html to load:
   from data/derived/proximity_libraries_2026.csv (built by
   scripts/build_proximity.py). The map's Sunday snapshot uses the file's weekend
   figure: a branch open at midday on Saturday or Sunday.
+  School access is a count of public schools reached at each level
+  (SCHOOL_COLUMNS), from data/derived/proximity_schools_2026.csv (also built by
+  scripts/build_proximity.py); it is the same in both snapshots.
 
 map/data/ is committed so the map can be served as static files. Nothing is
 written to BigQuery.
@@ -60,6 +63,8 @@ SCORE_DECIMALS = 2
 LIBRARY_PROXIMITY = ROOT / "data" / "derived" / "proximity_libraries_2026.csv"
 # Map snapshot name -> library CSV column. The CSV's "weekend" is shown under "sunday".
 LIBRARY_SNAPSHOTS = {"weekday": "library_count_weekday", "sunday": "library_count_weekend"}
+SCHOOL_PROXIMITY = ROOT / "data" / "derived" / "proximity_schools_2026.csv"
+SCHOOL_COLUMNS = ["school_count_middle", "school_count_high", "school_count_both"]
 POLYLABEL_TOLERANCE_M = 5
 QUEENS_COUNTYFP = "081"
 OUT_DIR = ROOT / "map" / "data"
@@ -247,6 +252,31 @@ def add_library_access(stops: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
     return merged.drop(columns=[*LIBRARY_SNAPSHOTS.values(), "network_flag_library"])
 
 
+def add_school_access(stops: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
+    """
+    Join how many public schools each stop reaches, by level.
+
+    Args:
+        stops: Output of add_food_access().
+
+    Returns:
+        gpd.GeoDataFrame: `stops` plus SCHOOL_COLUMNS.
+
+    Raises:
+        ValueError: From read_stop_layer(), or if the school file's
+        network_flag disagrees with the food file's, which would mean the two
+        were built from different walk setups.
+    """
+
+    schools = read_stop_layer(SCHOOL_PROXIMITY, [*SCHOOL_COLUMNS, "network_flag"], stops)
+    merged = stops.merge(schools, on="stop_id", how="left", validate="one_to_one",
+                         suffixes=("", "_school"))
+    mismatched = int((merged["network_flag"] != merged["network_flag_school"].astype(bool)).sum())
+    if mismatched:
+        raise ValueError(f"network_flag differs between the food and school files at {mismatched} stops")
+    return merged.drop(columns="network_flag_school")
+
+
 def load_tract_figures() -> pd.DataFrame:
     """
     Read the per-tract transit dependency figures with each tract's NTA.
@@ -390,6 +420,7 @@ def main() -> None:
 
     ntas = load_queens_ntas()
     stops = add_library_access(add_food_access(tag_stops(load_queens_stops(), ntas)))
+    stops = add_school_access(stops)
     figures = load_tract_figures()
     tracts = build_tracts(figures, ntas)
 
@@ -419,6 +450,10 @@ def main() -> None:
         reaches = stops[f"library_{snapshot}"]
         print(f"  library within reach, {snapshot}: {int(reaches.sum())} of all stops; "
               f"{int((reaches & stops[snapshot]).sum())} of {int(stops[snapshot].sum())} served")
+    reaches = stops[SCHOOL_COLUMNS].sum(axis=1) > 0
+    print(f"  school within reach: {int(reaches.sum())} of all stops; "
+          + "; ".join(f"{int((reaches & stops[s]).sum())} of {int(stops[s].sum())} served ({s})"
+                      for s in LIBRARY_SNAPSHOTS))
     print(f"\n{nta_path.name}: {nta_path.stat().st_size / 1024:.0f} KB")
     print(f"{stops_path.name}: {stops_path.stat().st_size / 1024:.0f} KB")
     print(f"{tracts_path.name}: {tracts_path.stat().st_size / 1024:.0f} KB")

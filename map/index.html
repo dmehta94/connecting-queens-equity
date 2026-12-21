@@ -26,6 +26,7 @@
     <select id="service-picker">
       <option value="food">Food</option>
       <option value="libraries">Libraries</option>
+      <option value="schools">Schools</option>
     </select>
 
     <section class="figures" aria-live="polite">
@@ -75,7 +76,7 @@
         <div id="nta-legend-block">
           <p class="legend-title" id="nta-legend-title"></p>
           <ul class="legend" id="nta-legend" aria-label="Color key for neighborhood circles"></ul>
-          <p class="legend-note" data-service="libraries" hidden>These breaks differ from the food circles.</p>
+          <p class="legend-note" data-service="libraries schools" hidden>These breaks differ from the food circles.</p>
           <p class="legend-note">Zoom in to see each stop.</p>
         </div>
         <div id="stop-legend-block">
@@ -85,6 +86,7 @@
         </div>
         <p class="legend-note" data-service="food">Assumes stores are open at both weekday and weekend midday.</p>
         <p class="legend-note" data-service="libraries" hidden>Open means open at midday on at least one day: a weekday, or, with Weekend selected, Saturday or Sunday. Most branches are closed Sundays. Temporarily closed branches are left out.</p>
+        <p class="legend-note" data-service="schools" hidden>Essential service: public schools offering any of grades 7 to 12 in Queens (NCES 2025-26). Results are the same for weekday and weekend; the toggle only changes which stops have bus service.</p>
       </div>
     </div>
 
@@ -100,6 +102,6 @@
   </aside>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" integrity="sha512-puJW3E/qXDqYp9IfhAI54BJEaWIfloJ7JWs7OeD5i6ruC9JZL1gERT1wjtwXFlh7CjE7ZJ+/vcRZRkIYIb6p4g==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-  <script src="app.js?v=2026-12-08-3c1819"></script>
+  <script src="app.js?v=2026-12-20-db4b1f"></script>
 </body>
 </html>

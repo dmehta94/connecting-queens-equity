@@ -86,11 +86,18 @@ const NTA_LIBRARY_CLASSES = [
 // The map's Sunday snapshot shows weekend library access (see build_map_data.py).
 const LIBRARY_WHEN = { weekday: "on a weekday", sunday: "on Saturday or Sunday" };
 
+// A stop reaches a school if any level's count is above zero. Schools reuse the libraries' yes/no
+// stop classes and circle breaks.
+function reachesSchool(p) {
+  return p.school_count_middle + p.school_count_high + p.school_count_both > 0;
+}
+
 // One entry per essential service in the picker. To add a layer: add its stop fields in
 // build_map_data.py, an entry here, and an <option> in index.html.
 //   lacks(p, snapshot): the stop has no access (counted for the summary and NTA circles)
 //   stopClass(p, snapshot): the legend class that colors the stop
 //   missing(snapshot): finishes "N of M served stops ..."
+//   summaryNote (optional): a sentence added after that one in the panel
 const SERVICES = {
   food: {
     lacks: (p) => p.food_score === 0,
@@ -117,6 +124,23 @@ const SERVICES = {
     ntaTitle: "Neighborhoods: share of served stops with no open library within a 5-minute walk",
     popupLines: (p, snapshot) => [
       `Library open at midday ${LIBRARY_WHEN[snapshot]} within a 5-minute walk: ${p[`library_${snapshot}`] ? "yes" : "no"}`,
+    ],
+    flagNote: "This stop is far from the mapped sidewalks, so this result is less reliable.",
+  },
+  schools: {
+    lacks: (p) => !reachesSchool(p),
+    stopClass: (p) => LIBRARY_CLASSES[reachesSchool(p) ? 1 : 0],
+    stopClasses: LIBRARY_CLASSES,
+    ntaClasses: NTA_LIBRARY_CLASSES,
+    missing: () => "have no public school with any of grades 7 to 12 within a 5-minute walk",
+    summaryNote: "Schools are the same on weekdays and weekends; the toggle only changes which stops have bus service.",
+    stopTitle: "Stops: public school (grades 7 to 12) within a 5-minute walk",
+    ntaTitle: "Neighborhoods: share of served stops with no public school (grades 7 to 12) within a 5-minute walk",
+    popupLines: (p) => [
+      "Public schools within a 5-minute walk:",
+      `With middle school grades only (7 or 8): ${p.school_count_middle}`,
+      `With high school grades only (9 to 12): ${p.school_count_high}`,
+      `With both middle and high school grades: ${p.school_count_both}`,
     ],
     flagNote: "This stop is far from the mapped sidewalks, so this result is less reliable.",
   },
@@ -291,9 +315,9 @@ function updateSummary() {
   summary.textContent = c.stops === 0
     ? `${place}: no bus stops.`
     : `${place}: ${formatCount(c.served)} of ${formatCount(c.stops)} bus stops have scheduled local service at ${SNAPSHOT_LABELS[state.snapshot]}.`;
-  document.getElementById("access-summary").textContent = c.served === 0
-    ? `${place}: no served stops in this snapshot.`
-    : accessSentence(c);
+  const note = SERVICES[state.service].summaryNote;
+  const sentence = c.served === 0 ? `${place}: no served stops in this snapshot.` : accessSentence(c);
+  document.getElementById("access-summary").textContent = note ? `${sentence} ${note}` : sentence;
 }
 
 function legendItems(classes, dotFor) {
@@ -320,7 +344,7 @@ function fillAccessLegends() {
   document.getElementById("stop-legend-title").textContent = service.stopTitle;
   document.getElementById("nta-legend-title").textContent = service.ntaTitle;
   for (const note of document.querySelectorAll("[data-service]")) {
-    note.hidden = note.dataset.service !== state.service;
+    note.hidden = !note.dataset.service.split(" ").includes(state.service);
   }
   // Hollow stops: solid gray ring (stopStyle). Hollow NTA circles: dashed ink ring (circleStyle).
   const unserved = { label: "No scheduled local service in this snapshot" };
