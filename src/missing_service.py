@@ -82,3 +82,13 @@ def has_full_schedule(service_ids: set) -> bool:
     A date with no service_ids, or only overnight ("-BM") ones, does not.
     """
     return any(not s.endswith(OVERNIGHT_SUFFIX) for s in service_ids)
+
+
+def service_start(day: date) -> pd.Timestamp:
+    """
+    The moment GTFS times count from: noon minus 12 hours, New York time.
+
+    This differs from midnight on the days the clocks change.
+    """
+    noon = pd.Timestamp(f"{day.isoformat()} 12:00").tz_localize(TZ)
+    return noon.tz_convert("UTC") - pd.Timedelta(hours=12)
