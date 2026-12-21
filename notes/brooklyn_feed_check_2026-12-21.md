@@ -55,7 +55,7 @@ Cross-check from `vehicle_positions` (Oct 12 to Dec 19): every stop the nine rou
 | Output | Change |
 | --- | --- |
 | `service_snapshots_2026.csv` | 302 Queens stops added; 23 existing stops gain service; counts rise at shared stops |
-| `proximity_food_2026.csv`, `proximity_libraries_2026.csv`, `proximity_schools_2026.csv` | 2,986 to 3,288 stops; some existing values may shift (see below) |
+| `proximity_food_2026.csv`, `proximity_libraries_2026.csv`, `proximity_schools_2026.csv` | 2,986 to 3,286 stops with the route filter in step 2, which also drops the two BM5-only stops (3,288 if they stay); some existing values may shift (see below) |
 | `map/data/stops_queens.geojson`, version stamp in `map/index.html` | New stops, changed service flags and counts. The NTA and tract files should not change |
 | `missing_service_route_day.csv` | The nine routes go from unscored (2,880 rows) to scored from Oct 9 |
 | `missing_service_stop_day.csv` | New stops, plus nine-route rows at shared stops |

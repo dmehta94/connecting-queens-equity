@@ -1,8 +1,9 @@
 """
 Compute weekday-midday and Sunday service snapshots for Queens bus stops.
 
-One-time script. Reads the saved MTA bus GTFS zips (NYCT Queens and MTA Bus
-Company) directly from data/raw/, resolves which service_ids run on a chosen
+One-time script. Reads the saved MTA bus GTFS zips (NYCT Queens, MTA Bus
+Company, and NYCT Brooklyn, which schedules nine Queens routes) directly from
+data/raw/, resolves which service_ids run on a chosen
 weekday date and a chosen Sunday date (calendar.txt plus calendar_dates.txt
 exceptions), and counts scheduled stop times per stop inside the midday
 window. Covers the 122 Queens routes (routes starting with Q, excluding
@@ -38,6 +39,7 @@ ROOT = Path(__file__).parent.parent
 FEEDS = {
     "q": ROOT / "data" / "raw" / "mta_gtfs_q_2026.zip",
     "busco": ROOT / "data" / "raw" / "mta_gtfs_busco_2026.zip",
+    "b": ROOT / "data" / "raw" / "mta_gtfs_b_2026.zip",
 }
 OUTPUT = ROOT / "data" / "derived" / "service_snapshots_2026.csv"
 SHUTTLES = ["Q92", "Q93", "Q96", "Q97", "Q107", "Q108", "Q109", "Q121"]
