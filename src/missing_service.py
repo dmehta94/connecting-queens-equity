@@ -258,3 +258,65 @@ def sweeps_in_band(day: date, hours: tuple[int, int]) -> int:
     end = pd.Timestamp(day + timedelta(days=1)).tz_localize(TZ)
     times = pd.date_range(start, end, freq=SWEEP, inclusive="left")
     return int(((times.hour >= hours[0]) & (times.hour < hours[1])).sum())
+
+
+def summarize_day(
+        sweeps: pd.DataFrame,
+        route_dirs: pd.DataFrame,
+        day: date
+) -> pd.DataFrame:
+    """
+    Sum one date's sweeps into a row per route, direction, and time band.
+
+    Every route and direction in `route_dirs` gets a row. With no scored sweep
+    it is "unscored" and its numbers are blank. With nothing scheduled it is
+    "no_service", and under MIN_SCHEDULED scheduled sightings it is "too_few";
+    both keep their counts and have blank shares.
+
+    Args:
+        sweeps: Output of score_sweeps for one date; may be empty.
+        route_dirs: `route_id`, `direction_id`.
+        day: The local calendar date.
+
+    Returns:
+        pd.DataFrame: One row per route, direction, and band.
+    """
+    totals = ["scheduled", "observed", "shortfall", "surplus"]
+    hour = sweeps["t"].dt.tz_convert(TZ).dt.hour if len(sweeps) else None
+    frames = []
+    for band, hours in BANDS.items():
+        rows = route_dirs[KEY].copy()
+        if len(sweeps):
+            inside = sweeps[(hour >= hours[0]) & (hour < hours[1])]
+            summed = inside.groupby(KEY).agg(
+                sweeps_used=("t", "size"),
+                **{name: (name, "sum") for name in totals})
+            rows = rows.merge(summed.reset_index(), on=KEY, how="left")
+        else:
+            rows = rows.assign(**{c: pd.NA for c in ["sweeps_used"] + totals})
+        rows.insert(0, "date", day.isoformat())
+        rows.insert(1, "day_type", "weekday" if day.weekday() < 5
+                    else day.strftime("%A").lower())
+        rows.insert(2, "time_band", band)
+        rows["sweeps_expected"] = sweeps_in_band(day, hours)
+        frames.append(rows)
+
+    result = pd.concat(frames, ignore_index=True)
+    for column in ["sweeps_used"] + totals:
+        result[column] = result[column].astype("Int64")
+    result["status"] = "scored"
+    result.loc[result["scheduled"].fillna(0) < MIN_SCHEDULED, "status"] = "too_few"
+    result.loc[result["scheduled"].fillna(-1) == 0, "status"] = "no_service"
+    result.loc[result["sweeps_used"].isna(), "status"] = "unscored"
+    result["sweeps_used"] = result["sweeps_used"].fillna(0)
+
+    scored = result["status"] == "scored"
+    for share, total in [("missing_share", "shortfall"), ("surplus_share", "surplus")]:
+        result[share] = float("nan")
+        result.loc[scored, share] = (
+            result.loc[scored, total].astype(float)
+            / result.loc[scored, "scheduled"].astype(float))
+
+    return result[["date", "day_type", "time_band"] + KEY
+                  + ["status", "sweeps_expected", "sweeps_used"] + totals
+                  + ["missing_share", "surplus_share"]]

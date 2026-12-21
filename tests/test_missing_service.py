@@ -140,3 +140,33 @@ def test_surplus_does_not_offset_shortfall():
 
     assert list(sweeps["shortfall"]) == [2, 0]
     assert list(sweeps["surplus"]) == [0, 2]
+
+
+def make_sweeps(scheduled, shortfall):
+    return pd.DataFrame({
+        "route_id": "Q1", "direction_id": "0",
+        "t": [utc("2026-11-18 11:00")], "scheduled": [scheduled],
+        "observed": [scheduled - shortfall], "shortfall": [shortfall],
+        "surplus": [0]})
+
+
+def test_shares_are_blank_unless_scored():
+    day = date(2026, 11, 18)
+    scored = ms.summarize_day(make_sweeps(20, 5), ROUTE_DIRS, day)
+    few = ms.summarize_day(make_sweeps(19, 5), ROUTE_DIRS, day)
+    unscored = ms.summarize_day(make_sweeps(20, 5).iloc[0:0], ROUTE_DIRS, day)
+
+    assert list(scored["status"]) == ["scored", "scored"]
+    assert list(scored["missing_share"]) == [0.25, 0.25]
+    assert set(few["status"]) == {"too_few"}
+    assert few["missing_share"].isna().all()
+    assert set(unscored["status"]) == {"unscored"}
+    assert unscored[["scheduled", "observed", "missing_share"]].isna().all().all()
+
+
+def test_nothing_scheduled_is_no_service_not_too_few():
+    result = ms.summarize_day(make_sweeps(0, 0), ROUTE_DIRS, date(2026, 11, 18))
+
+    assert set(result["status"]) == {"no_service"}
+    assert list(result["scheduled"]) == [0, 0]
+    assert result["missing_share"].isna().all()
