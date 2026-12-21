@@ -73,3 +73,12 @@ def terminal_stops(stop_times: pd.DataFrame, trips: pd.DataFrame) -> set:
         return set(zip(rows["route_id"], rows["direction_id"], rows["stop_id"]))
 
     return keys(merged[merged["edge"]]) - keys(merged[~merged["edge"]])
+
+
+def has_full_schedule(service_ids: set) -> bool:
+    """
+    Say whether a date's active service_ids describe a whole day.
+
+    A date with no service_ids, or only overnight ("-BM") ones, does not.
+    """
+    return any(not s.endswith(OVERNIGHT_SUFFIX) for s in service_ids)
