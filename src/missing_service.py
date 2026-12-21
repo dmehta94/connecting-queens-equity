@@ -46,3 +46,30 @@ def trip_spans(stop_times: pd.DataFrame, trips: pd.DataFrame) -> pd.DataFrame:
         "finish": ordered[position == size - 1].set_index("trip_id")["arrival"],
     })
     return trips.merge(spans, left_on="trip_id", right_index=True)
+
+
+def terminal_stops(stop_times: pd.DataFrame, trips: pd.DataFrame) -> set:
+    """
+    Find the stops that only ever begin or end a trip.
+
+    A stop that ends one pattern but is a middle stop of another (a short turn)
+    is not a terminal.
+
+    Args:
+        stop_times: `trip_id`, `stop_id`, `stop_sequence`.
+        trips: `trip_id`, `route_id`, `direction_id`.
+
+    Returns:
+        set: (route_id, direction_id, stop_id) tuples.
+    """
+    ordered = stop_times.sort_values(["trip_id", "stop_sequence"])
+    grouped = ordered.groupby("trip_id")
+    position = grouped.cumcount()
+    size = grouped["trip_id"].transform("size")
+    ordered = ordered.assign(edge=(position == 0) | (position == size - 1))
+    merged = ordered.merge(trips[["trip_id"] + KEY], on="trip_id")
+
+    def keys(rows):
+        return set(zip(rows["route_id"], rows["direction_id"], rows["stop_id"]))
+
+    return keys(merged[merged["edge"]]) - keys(merged[~merged["edge"]])

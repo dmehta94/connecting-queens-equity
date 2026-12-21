@@ -1,0 +1,50 @@
+"""
+Unit tests for src/missing_service.py, on small hand-built frames.
+"""
+from datetime import date
+
+import pandas as pd
+
+import missing_service as ms
+
+ROUTE_DIRS = pd.DataFrame({"route_id": ["Q1"], "direction_id": ["0"]})
+
+
+def utc(text):
+    """A New York clock time as a UTC timestamp."""
+    return pd.Timestamp(text).tz_localize(ms.TZ).tz_convert("UTC")
+
+
+def make_trips(*patterns):
+    """Trips and stop times from (trip_id, service_id, [(stop, seconds)])."""
+    trips, stop_times = [], []
+    for trip_id, service_id, stops in patterns:
+        trips.append({"trip_id": trip_id, "route_id": "Q1",
+                      "direction_id": "0", "service_id": service_id})
+        for sequence, (stop_id, seconds) in enumerate(stops, start=1):
+            stop_times.append({"trip_id": trip_id, "stop_id": stop_id,
+                               "stop_sequence": sequence,
+                               "arrival": seconds, "departure": seconds})
+    return pd.DataFrame(trips), pd.DataFrame(stop_times)
+
+
+def make_vehicles(*rows):
+    """Vehicle rows from (vehicle_id, next_stop_id, New York time)."""
+    return pd.DataFrame([
+        {"route_id": "Q1", "direction_id": "0", "vehicle_id": v,
+         "next_stop_id": s, "collected_at": utc(t)} for v, s, t in rows])
+
+
+def make_log(text, fetch_errors=0):
+    return pd.DataFrame({"swept_at": [utc(text)], "duration_seconds": [60.0],
+                         "fetch_errors": [fetch_errors]})
+
+
+def test_a_short_turn_stop_is_not_a_terminal():
+    trips, stop_times = make_trips(
+        ("full", "D", [("a", 0), ("b", 1), ("c", 2), ("d", 3)]),
+        ("short", "D", [("b", 0), ("c", 1)]))
+
+    terminals = ms.terminal_stops(stop_times, trips)
+
+    assert terminals == {("Q1", "0", "a"), ("Q1", "0", "d")}
