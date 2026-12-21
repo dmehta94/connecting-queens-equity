@@ -67,3 +67,14 @@ def test_a_short_turn_stop_is_not_a_terminal():
     terminals = ms.terminal_stops(stop_times, trips)
 
     assert terminals == {("Q1", "0", "a"), ("Q1", "0", "d")}
+
+
+def test_a_route_with_no_rows_is_unknown_only_if_a_fetch_failed():
+    empty = make_vehicles(("v1", "b", "2026-11-18 10:00")).iloc[0:0]
+    empty["collected_at"] = pd.to_datetime(empty["collected_at"], utc=True)
+
+    failed = ms.build_moments(make_log("2026-11-18 10:00", 1), empty, ROUTE_DIRS)
+    clean = ms.build_moments(make_log("2026-11-18 10:00", 0), empty, ROUTE_DIRS)
+
+    assert len(failed) == 0
+    assert list(clean["t"]) == [utc("2026-11-18 10:00:30")]

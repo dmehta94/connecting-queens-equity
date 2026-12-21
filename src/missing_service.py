@@ -140,3 +140,38 @@ def day_schedule(
         scored_from = service_start(day) + pd.Timedelta(seconds=spill)
 
     return pd.concat(frames, ignore_index=True), scored_from
+
+
+def build_moments(
+        log: pd.DataFrame,
+        vehicles: pd.DataFrame,
+        route_dirs: pd.DataFrame
+) -> pd.DataFrame:
+    """
+    One row per logged sweep, route, and direction, with the moment observed.
+
+    The moment is the median `collected_at` of the route's rows in the sweep,
+    or the middle of the sweep if the route has none. A route with no rows in a
+    sweep that had fetch errors is dropped, because its fetch may have failed.
+
+    Args:
+        log: `swept_at`, `duration_seconds`, `fetch_errors` (timestamps in UTC).
+        vehicles: `route_id`, `collected_at`.
+        route_dirs: `route_id`, `direction_id`.
+
+    Returns:
+        pd.DataFrame: `sweep`, `route_id`, `direction_id`, `t`.
+    """
+    log = log.assign(sweep=log["swept_at"].dt.floor(SWEEP))
+    log = log.drop_duplicates("sweep")
+    times = vehicles.assign(sweep=vehicles["collected_at"].dt.floor(SWEEP))
+    times = times.groupby(["sweep", "route_id"])["collected_at"].median()
+    times = times.rename("t").reset_index()
+
+    moments = log.merge(route_dirs[KEY], how="cross")
+    moments = moments.merge(times, on=["sweep", "route_id"], how="left")
+    moments = moments[~(moments["t"].isna() & (moments["fetch_errors"] > 0))]
+    middle = moments["swept_at"] + pd.to_timedelta(
+        moments["duration_seconds"] / 2, unit="s")
+    moments = moments.assign(t=moments["t"].fillna(middle))
+    return moments[["sweep"] + KEY + ["t"]].reset_index(drop=True)
