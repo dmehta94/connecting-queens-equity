@@ -40,6 +40,25 @@ def make_log(text, fetch_errors=0):
                          "fetch_errors": [fetch_errors]})
 
 
+def test_a_date_with_only_overnight_service_is_not_scheduled():
+    trips, stop_times = make_trips(
+        ("t1", "D", [("a", 0), ("b", 600), ("c", 1200)]))
+    spans = ms.trip_spans(stop_times, trips)
+
+    assert ms.day_schedule(spans, date(2026, 10, 8), {"D-BM"}, set()) is None
+    assert ms.day_schedule(spans, date(2027, 1, 3), set(), {"D"}) is None
+
+
+def test_early_hours_are_unscored_after_an_unscheduled_date():
+    trips, stop_times = make_trips(
+        ("t1", "D", [("a", 86400), ("b", 90000), ("c", 103800)]))
+    spans = ms.trip_spans(stop_times, trips)
+
+    _, scored_from = ms.day_schedule(spans, date(2026, 10, 9), {"D"}, set())
+
+    assert scored_from == utc("2026-10-09 04:50")
+
+
 def test_a_short_turn_stop_is_not_a_terminal():
     trips, stop_times = make_trips(
         ("full", "D", [("a", 0), ("b", 1), ("c", 2), ("d", 3)]),

@@ -92,3 +92,51 @@ def service_start(day: date) -> pd.Timestamp:
     """
     noon = pd.Timestamp(f"{day.isoformat()} 12:00").tz_localize(TZ)
     return noon.tz_convert("UTC") - pd.Timedelta(hours=12)
+
+
+def day_schedule(
+        spans: pd.DataFrame,
+        day: date,
+        active_today: set,
+        active_previous: set
+) -> tuple[pd.DataFrame, pd.Timestamp] | None:
+    """
+    Put one feed's trips for a calendar date on the clock.
+
+    Trips from the previous service date are included, for those that run past
+    midnight.
+
+    Args:
+        spans: Output of trip_spans for one feed.
+        day: The local calendar date.
+        active_today: service_ids in effect on `day`.
+        active_previous: service_ids in effect the day before.
+
+    Returns:
+        None if `day` has no full schedule. Otherwise the trips, with UTC
+        `start_at`, `penult_at`, and `finish_at`, and the earliest UTC moment
+        that can be scored. That moment is later than the start of the day when
+        the previous date has no full schedule.
+    """
+    if not has_full_schedule(active_today):
+        return None
+
+    previous_full = has_full_schedule(active_previous)
+    parts = [(day, active_today)]
+    if previous_full:
+        parts.append((day - timedelta(days=1), active_previous))
+
+    frames = []
+    for service_date, active in parts:
+        trips = spans[spans["service_id"].isin(active)].copy()
+        base = service_start(service_date)
+        for column in ["start", "penult", "finish"]:
+            trips[f"{column}_at"] = base + pd.to_timedelta(trips[column], unit="s")
+        frames.append(trips)
+
+    scored_from = pd.Timestamp(day).tz_localize(TZ).tz_convert("UTC")
+    if not previous_full:
+        spill = max(0, int(spans["finish"].max()) - DAY_SECONDS)
+        scored_from = service_start(day) + pd.Timedelta(seconds=spill)
+
+    return pd.concat(frames, ignore_index=True), scored_from
