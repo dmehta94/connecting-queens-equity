@@ -320,3 +320,18 @@ def summarize_day(
     return result[["date", "day_type", "time_band"] + KEY
                   + ["status", "sweeps_expected", "sweeps_used"] + totals
                   + ["missing_share", "surplus_share"]]
+
+
+def stop_lookup(route_day: pd.DataFrame, stop_pairs: pd.DataFrame) -> pd.DataFrame:
+    """
+    Copy each route's values to the stops it serves, labeled as route-level.
+
+    Args:
+        route_day: Output of summarize_day.
+        stop_pairs: `stop_id`, `route_id`, `direction_id`.
+
+    Returns:
+        pd.DataFrame: `stop_id`, the route_day columns, and `value_label`.
+    """
+    result = stop_pairs.merge(route_day, on=KEY)
+    return result.assign(value_label=STOP_LABEL)

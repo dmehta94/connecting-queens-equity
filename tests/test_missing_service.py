@@ -170,3 +170,14 @@ def test_nothing_scheduled_is_no_service_not_too_few():
     assert set(result["status"]) == {"no_service"}
     assert list(result["scheduled"]) == [0, 0]
     assert result["missing_share"].isna().all()
+
+
+def test_stop_rows_are_labeled_route_level():
+    route_day = ms.summarize_day(make_sweeps(20, 5), ROUTE_DIRS, date(2026, 11, 18))
+    pairs = pd.DataFrame({"stop_id": ["a", "b"], "route_id": "Q1",
+                          "direction_id": "0"})
+
+    stops = ms.stop_lookup(route_day, pairs)
+
+    assert len(stops) == 4
+    assert set(stops["value_label"]) == {"route-level value shown at this stop"}
