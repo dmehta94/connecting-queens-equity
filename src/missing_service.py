@@ -250,3 +250,11 @@ def score_sweeps(
     sweeps["shortfall"] = difference.clip(lower=0)
     sweeps["surplus"] = (-difference).clip(lower=0)
     return sweeps
+
+
+def sweeps_in_band(day: date, hours: tuple[int, int]) -> int:
+    """The number of sweeps a local date should have between two clock hours."""
+    start = pd.Timestamp(day).tz_localize(TZ)
+    end = pd.Timestamp(day + timedelta(days=1)).tz_localize(TZ)
+    times = pd.date_range(start, end, freq=SWEEP, inclusive="left")
+    return int(((times.hour >= hours[0]) & (times.hour < hours[1])).sum())

@@ -64,6 +64,14 @@ def test_trips_past_midnight_come_from_the_previous_service_date():
     assert list(ms.count_scheduled(moments, scheduled)) == [1]
 
 
+def test_service_day_follows_the_clock_change():
+    # Clocks fall back on Nov 1, 2026. A 10:00 trip still leaves at 10:00.
+    start = ms.service_start(date(2026, 11, 1))
+
+    assert start + pd.Timedelta(hours=10) == utc("2026-11-01 10:00")
+    assert ms.sweeps_in_band(date(2026, 11, 1), (0, 24)) == 100
+
+
 def test_a_date_with_only_overnight_service_is_not_scheduled():
     trips, stop_times = make_trips(
         ("t1", "D", [("a", 0), ("b", 600), ("c", 1200)]))
