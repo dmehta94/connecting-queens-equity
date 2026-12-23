@@ -14,6 +14,7 @@ ROOT = Path(__file__).parent.parent
 FEEDS = {
     "q": ROOT / "data" / "raw" / "mta_gtfs_q_2026.zip",
     "busco": ROOT / "data" / "raw" / "mta_gtfs_busco_2026.zip",
+    "b": ROOT / "data" / "raw" / "mta_gtfs_b_2026.zip"
 }
 BOROUGH_BOUNDARIES = ROOT / "data" / "raw" / "nyc_borough_boundaries_2024.geojson"
 NETWORK_ZIP = ROOT / "data" / "raw" / "nycwalks_pedestrian_network_2026.zip"
@@ -126,10 +127,11 @@ def _read(zf: zipfile.ZipFile, name: str, **kwargs) -> pd.DataFrame:
 
 def load_queens_stops() -> gpd.GeoDataFrame:
     """
-    Read all stops from the GTFS stops.txt files, with stop_id as text,
-    stack the tables, drop exact copies of stops, make points and
-    reproject to EPSG:6538, keep only those stops in Queens, and give
-    conflicting stops their midpoint.
+    Read stops from the GTFS stops.txt files, with stop_id as text,
+    keep stops served by the Q/QM routes, take the stop_ids from the Brooklyn
+    feed that the other feeds lack, stack the tables, drop exact copies of stops,
+    make points and reproject to EPSG:6538, keep only those stops in Queens,
+    and give conflicting stops their midpoint.
 
     Returns:
         gpd.GeoDataFrame: `stop_id`, `stop_name`, `geometry` (points, EPSG:6538)
@@ -139,9 +141,20 @@ def load_queens_stops() -> gpd.GeoDataFrame:
     """
 
     stops_frames = []
-    for feed in FEEDS.values():
-        with zipfile.ZipFile(feed) as zf:
-            stops_frames.append(_read(zf, "stops.txt", usecols=["stop_id", "stop_name", "stop_lat", "stop_lon"]))
+    for feed, path in FEEDS.items():
+        with zipfile.ZipFile(path) as zf:
+            current_stops = _read(zf, "stops.txt",usecols=["stop_id", "stop_name", "stop_lat", "stop_lon"])
+            current_trips = _read(zf, "trips.txt", usecols=["route_id", "trip_id"])
+            current_stop_times = _read(zf, "stop_times.txt", usecols=["trip_id", "stop_id"])
+
+            q_trips = current_trips[current_trips["route_id"].str.startswith("Q")]
+            q_stop_times = current_stop_times[current_stop_times["trip_id"].isin(q_trips["trip_id"])]
+            current_stops = current_stops[current_stops["stop_id"].isin(q_stop_times["stop_id"])]
+
+            if feed == "b":
+                check_stops = pd.concat(stops_frames)["stop_id"]
+                current_stops = current_stops[~current_stops["stop_id"].isin(check_stops)]
+            stops_frames.append(current_stops)
 
     stops_df = pd.concat(stops_frames, ignore_index=True).drop_duplicates(subset=["stop_id", "stop_lat", "stop_lon"])
     stops_gdf = gpd.GeoDataFrame(
