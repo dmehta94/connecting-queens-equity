@@ -95,6 +95,7 @@ Real-time vehicle position data is cloud operated:
 | NYC borough boundaries (NYC Open Data `gthc-hcne`) | GeoJSON | 2024 | In use |
 | MTA subway entrances (data.ny.gov `i9wp-a4ja`) | GeoJSON | Dec 5, 2025 | Planned; downloaded, not yet used |
 | NYC school locations (NYC Open Data `wg9x-4ke6`) | SHP | Aug 28, 2024 | Downloaded; not used (the school layer uses NCES CCD 2025-26) |
+| [NCES Common Core of Data, 2025-26 Preliminary Directory Files](https://nces.ed.gov/use-work/dataset/2025-26-common-core-data-ccd-preliminary-directory-files), public school directory (NCES 2026-022, released July 2026); Queens schools offering any of grades 7 to 12, with addresses geocoded by NYC Geoclient | CSV | School year 2025-26 (snapshot Oct 1, 2025) | In use |
 | FQHCs (DCP Facilities Database, NYC Open Data `ji82-xba5`) | GeoJSON | 2026 | Planned; downloaded, not yet used |
 | NYC libraries (Queens Public Library, NYC Open Data `kh3d-xhq7`) | CSV | Sep 10, 2018 | In use, with branch hours from [Queens Public Library](https://www.queenslibrary.org/about-us/locations) (December 2026) |
 | NYC parks (NYC Open Data `enfh-gkve`) | GeoJSON | Apr 18, 2026 | Planned; downloaded, not yet used |
