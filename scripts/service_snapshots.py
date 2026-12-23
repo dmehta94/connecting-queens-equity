@@ -198,7 +198,7 @@ def feed_departures(zip_path: Path, dates: dict) -> pd.DataFrame:
 
 def main() -> None:
     """
-    Build the snapshot CSV from both bus feeds and print summary counts.
+    Build the snapshot CSV from the three bus feeds and print summary counts.
     """
 
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[1])

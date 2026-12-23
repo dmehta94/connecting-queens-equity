@@ -85,7 +85,7 @@ Known gotcha: this Windows repo uses CRLF line endings. Preserve each file's exi
 
 ## Locked methodology
 - Service quality: excess wait time (actual vs. scheduled gaps), missing service (scheduled vs. observed buses), and crowding (Occupancy, from the Occupancy deploy onward; see the analysis window below).
-- Final reported numbers use one shared window. Its start date is an open decision: "Oct 2026 onward" can't hold as written, because no saved GTFS covers Oct 1 to 11, 2026, and crowding data starts at the Occupancy deploy. Earlier data is only for building and testing methods.
+- Final reported numbers use one shared window. Its start date is an open decision: "Oct 2026 onward" can't hold as written, because no saved GTFS covers Jun 28 to Oct 7, 2026, and crowding data starts at the Occupancy deploy. Earlier data is only for building and testing methods.
 - Transit dependency: households with fewer vehicles than household members (ACS B08201), weighted by housing cost burden for renters (B25070) and owners (B25091; medians in B25092). Commute mode (B08301) is a validation check only. No separate student component.
 - Proximity is time-aware, with two snapshots: weekday midday and Sunday. A stop counts only if it has scheduled service in that snapshot.
   - Scored stops: inside the Queens boundary only (borough boundaries, NYC Open Data `gthc-hcne`). Out-of-borough express stops are excluded.
@@ -99,7 +99,7 @@ Known gotcha: this Windows repo uses CRLF line endings. Preserve each file's exi
 - Connectivity graph: Queens bus routes plus subway links within Queens only. No LIRR, no subway outside Queens. Community definitions use only spatial and network structure, never outcome variables.
 
 ## Workshop map
-- Live at https://dmehta94.github.io/connecting-queens-equity/map/. Built so far: NTA views with an NTA picker, a weekday/Sunday toggle, the transit dependency tract layer, an essential service picker with the food and library access layers, NTA circles at borough zoom, and hollow circles for NTAs with no households (or too few served stops).
+- Live at https://dmehta94.github.io/connecting-queens-equity/map/. Built so far: NTA views with an NTA picker, a weekday/Sunday toggle, the transit dependency tract layer, an essential service picker with the food, library, and school access layers, NTA circles at borough zoom, and hollow circles for NTAs with no households (or too few served stops).
 - One screen, at most four controls: NTA picker, essential service picker, weekday/Sunday toggle, and tract shading toggle.
 - Works on phones, venue Wi-Fi, or a video call, with no login. Precomputed and static, not a live BigQuery connection.
 - Starts with proximity; service-quality layers are added as they are completed.
